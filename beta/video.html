@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vídeo del viaje · Ruta Camión</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!--
+  Vídeo del viaje (beta). Página APARTE de Ruta Camión: el navegador no cambia.
+  - Lee (sin escribir nunca) los datos de Ruta Camión de este móvil: últimos viajes, favoritos, clave de TomTom y medidas.
+  - La ruta sale de TomTom con tus medidas, como en el navegador (1 consulta por vídeo). Sin clave: Valhalla (gratis).
+  - Sus propios ajustes (tipo de camión, colores, duración) se guardan aparte, en «rc-video.v1».
+-->
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+:root{--bg:#0f172a;--panel:#111c33;--panel2:#1e293b;--line:#334155;--txt:#e2e8f0;--mut:#94a3b8;--blue:#2563eb;--green:#16a34a;--red:#dc2626;--amber:#fbbf24;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--txt)}
+#mapa{position:fixed;inset:0}
+#capa{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+button,input,select{font:inherit;font-size:16px;color:var(--txt)}
+input,select{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;min-width:0;width:100%}
+button{border:0;border-radius:12px;padding:11px 14px;font-weight:600;background:var(--blue);color:#fff;cursor:pointer}
+button.sec{background:var(--panel2)}
+button.go{background:var(--green)}
+button:disabled{opacity:.5}
+button:active{filter:brightness(1.15)}
+.oculto{display:none!important}
+
+#panel{position:fixed;z-index:5;left:0;right:0;bottom:0;top:calc(8px + var(--sat));overflow:auto;background:var(--panel);border-radius:18px 18px 0 0;box-shadow:0 -6px 24px #0008;padding:12px 14px calc(18px + var(--sab));max-width:560px;margin:0 auto}
+.cab{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.cab a{color:var(--mut);text-decoration:none;font-size:15px;padding:6px 0}
+.cab b{font-size:19px;flex:1;text-align:right}
+.beta{background:var(--amber);color:#111;border-radius:6px;font-size:11px;font-weight:800;padding:2px 6px;margin-left:6px;vertical-align:middle}
+.bloque{margin-top:14px}
+.tit{font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin-bottom:8px}
+.lista{display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto}
+.lista button{background:var(--panel2);text-align:left;font-weight:500;display:block;width:100%}
+.lista small{color:var(--mut);display:block;font-weight:400;font-size:12px;margin-top:2px}
+.vacio{color:var(--mut);font-size:14px}
+.lugar{border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:8px;background:#0f172a80}
+.lcab{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:6px}
+.lcab .x{padding:4px 10px;font-size:13px;color:#fca5a5;background:none}
+.busca{display:flex;gap:6px}
+.busca button{flex:none}
+.rapidos{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.rapidos button{padding:7px 10px;font-size:14px}
+.res{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.res button,.elegido{text-align:left;background:var(--panel2);border-radius:10px;padding:8px 10px;font-weight:500}
+.elegido{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.res small,.elegido small{color:var(--mut);font-size:12px;display:block;font-weight:400}
+.com{margin-top:6px;font-size:15px}
+.fila{display:flex;gap:8px}
+.fila>*{flex:1}
+.campo{display:block;font-size:13px;color:var(--mut)}
+.campo input,.campo select{margin-top:4px;color:var(--txt)}
+input.color{height:46px;padding:4px}
+.info{font-size:13px;color:var(--mut);margin-top:6px}
+.msg{margin:12px 0 0;font-size:15px}
+.msg.mal{color:#fca5a5}
+#crear{width:100%;margin-top:14px;padding:14px;font-size:17px}
+
+#barra{position:fixed;z-index:5;left:8px;right:8px;bottom:calc(8px + var(--sab));background:#0f172af2;border-radius:16px;box-shadow:0 4px 18px #0008;padding:12px;max-width:560px;margin:0 auto}
+#info{font-size:15px;margin-bottom:10px}
+#info small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+#info .aviso{color:#fca5a5}
+.botones{display:flex;gap:8px}
+.botones button,.botones a{flex:1;padding:12px 6px}
+#parar{position:fixed;z-index:6;right:12px;top:calc(12px + var(--sat));background:#000a}
+#grabando{position:fixed;z-index:6;left:12px;top:calc(12px + var(--sat));background:var(--red);color:#fff;border-radius:12px;padding:8px 12px;font-weight:700;font-size:14px}
+#dlg{position:fixed;inset:0;z-index:10;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px}
+#dlg .caja{background:var(--panel);border-radius:18px;padding:14px;max-width:460px;width:100%}
+#dlg video{width:100%;max-height:52vh;border-radius:12px;background:#000;display:block}
+#dlg p{font-size:14px;color:var(--mut)}
+#dlg .botones{flex-wrap:wrap}
+#dlg a{background:var(--blue);color:#fff;text-align:center;text-decoration:none;border-radius:12px;font-weight:600}
+.maplibregl-ctrl-attrib{font-size:10px}
+</style>
+</head>
+<body>
+<div id="mapa"></div>
+<canvas id="capa"></canvas>
+
+<section id="panel">
+  <div class="cab"><a href="./">← Ruta Camión</a><b>🎬 Vídeo del viaje<span class="beta">BETA</span></b></div>
+
+  <div class="bloque" id="bUltimos">
+    <div class="tit">Tus últimos viajes</div>
+    <div id="ultimos" class="lista"></div>
+    <div class="info">Al tocar uno se ponen su destino y sus paradas. La salida la eliges tú abajo.</div>
+  </div>
+
+  <div class="bloque">
+    <div class="tit">Recorrido</div>
+    <div id="lugares"></div>
+    <div class="fila">
+      <button id="addParada" class="sec">+ Añadir parada</button>
+      <button id="invertir" class="sec">⇅ Invertir</button>
+    </div>
+  </div>
+
+  <div class="bloque">
+    <div class="tit">Camión</div>
+    <label class="campo">Tipo
+      <select id="cTipo">
+        <option value="trailer">Tráiler (16,5 m)</option>
+        <option value="mega">Megatráiler (gran volumen, ruedas bajas)</option>
+        <option value="duo">Dúo tráiler (31,7 m, dos remolques)</option>
+      </select>
+    </label>
+    <div class="fila" style="margin-top:8px">
+      <label class="campo">Cabina<input id="cCab" type="color" class="color"></label>
+      <label class="campo">Lona<input id="cLona" type="color" class="color"></label>
+    </div>
+    <div class="info" id="perfilInfo"></div>
+  </div>
+
+  <div class="bloque">
+    <div class="tit">Vídeo</div>
+    <label class="campo">Título (si lo dejas vacío: «Salida → Llegada»)<input id="titulo" maxlength="60" placeholder="Por ejemplo: Ruta del lunes"></label>
+    <div class="fila" style="margin-top:8px">
+      <label class="campo">Duración
+        <select id="duracion">
+          <option value="15">15 segundos</option>
+          <option value="25" selected>25 segundos</option>
+          <option value="40">40 segundos</option>
+          <option value="60">1 minuto</option>
+        </select>
+      </label>
+      <label class="campo">Cámara
+        <select id="camara">
+          <option value="3d" selected>3D, detrás del camión</option>
+          <option value="2d">Plano, norte arriba</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <div id="msg" class="msg"></div>
+  <button id="crear" class="go">Crear vídeo</button>
+</section>
+
+<div id="barra" class="oculto">
+  <div id="info"></div>
+  <div class="botones">
+    <button id="editar" class="sec">✎ Editar</button>
+    <button id="ver" class="sec">▶ Ver</button>
+    <button id="grabar">⏺ Grabar</button>
+  </div>
+</div>
+<button id="parar" class="oculto">■ Parar</button>
+<div id="grabando" class="oculto">● Grabando…</div>
+
+<div id="dlg" class="oculto">
+  <div class="caja">
+    <video id="vidPrev" controls playsinline></video>
+    <p id="vidTexto"></p>
+    <div class="botones">
+      <button id="vidCompartir" class="go oculto">Compartir / Guardar en Fotos</button>
+      <a id="vidBajar" download>Descargar</a>
+      <button id="vidCerrar" class="sec">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ---------- datos de Ruta Camión (SOLO LECTURA: esta página nunca escribe en «v3») ---------- */
+function leerRC(){ try { return JSON.parse(localStorage.getItem("v3")) || {}; } catch { return {}; } }
+const RC = leerRC();
+function perfil(){
+  const ps = Array.isArray(RC.profiles) ? RC.profiles : [];
+  const p = ps[RC.active || 0] || ps[0] || {};
+  return {name: p.name || "Tráiler", height: +p.height || 4, width: +p.width || 2.55, length: +p.length || 16.5,
+          weight: +p.weight || 40, axle: +p.axle || 11.5, adr: p.adr || "", adrload: p.adrload || ""};
+}
+
+/* ---------- ajustes propios del vídeo ---------- */
+const CLAVE_VIDEO = "rc-video.v1";
+const CAMION_DEF = {tipo: "trailer", cab: "#d71920", lona: "#d71920"};
+function leerAjustes(){ try { return {...CAMION_DEF, ...(JSON.parse(localStorage.getItem(CLAVE_VIDEO)) || {})}; } catch { return {...CAMION_DEF}; } }
+function guardarAjustes(){
+  try { localStorage.setItem(CLAVE_VIDEO, JSON.stringify({...estado.camion, dur: $("#duracion").value, camara: $("#camara").value})); } catch {}
+}
+
+const MODOS = {camion: {e: "🚛", n: "Camión", tipo: "carretera", color: "#2563eb", vel: 75}};
+const DIBUJOS = {};
+const estado = {modo: "camion", lugares: [nuevoLugar(), nuevoLugar()], camion: leerAjustes()};
+let viaje = null, anim = null;
+const grab = {activo:false, rec:null, trozos:[], tipo:"", url:null, blob:null};
+function nuevoLugar(){ return {sel:null, q:"", com:"", res:null, buscando:false}; }
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- mapa ---------- */
+const map = new maplibregl.Map({
+  container: "mapa",
+  style: "https://tiles.openfreemap.org/styles/liberty",
+  center: [-3.7, 40.2], zoom: 5,
+  preserveDrawingBuffer: true,                       // necesario para grabar el vídeo
+  pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+  attributionControl: {compact: true},
+});
+const mapaListo = new Promise(r => map.on("load", r));
+const VACIO = {type:"FeatureCollection", features:[]};
+
+map.on("load", () => {
+  map.addSource("total", {type:"geojson", data:VACIO});
+  map.addSource("hecha", {type:"geojson", data:VACIO});
+  map.addSource("paradas", {type:"geojson", data:VACIO});
+  map.addSource("veh", {type:"geojson", data:VACIO});
+  map.addLayer({id:"total", type:"line", source:"total", layout:{"line-cap":"round","line-join":"round"},
+    paint:{"line-color":"#64748b","line-width":4,"line-opacity":.55,"line-dasharray":[1,1.6]}});
+  map.addLayer({id:"hecha-borde", type:"line", source:"hecha", layout:{"line-cap":"round","line-join":"round"},
+    paint:{"line-color":"#ffffff","line-width":10}});
+  map.addLayer({id:"hecha", type:"line", source:"hecha", layout:{"line-cap":"round","line-join":"round"},
+    paint:{"line-color":MODOS.camion.color,"line-width":6}});
+  map.addSource("camion3d", {type:"geojson", data:VACIO});
+  map.addLayer({id:"camion3d", type:"fill-extrusion", source:"camion3d",
+    paint:{"fill-extrusion-color":["get","c"], "fill-extrusion-base":["get","b"], "fill-extrusion-height":["get","h"], "fill-extrusion-opacity":1}});
+  map.addLayer({id:"paradas", type:"circle", source:"paradas",
+    paint:{"circle-radius":8,"circle-color":["get","color"],"circle-stroke-color":"#fff","circle-stroke-width":3}});
+  map.addLayer({id:"paradas-txt", type:"symbol", source:"paradas",
+    layout:{"text-field":["get","txt"],"text-font":["Noto Sans Bold"],"text-size":14,"text-offset":[0,1.3],"text-anchor":"top","text-allow-overlap":true},
+    paint:{"text-color":"#111","text-halo-color":"#fff","text-halo-width":2}});
+  map.addLayer({id:"veh", type:"symbol", source:"veh",
+    layout:{"icon-image":["get","img"],"icon-rotate":["get","rot"],"icon-allow-overlap":true,"icon-ignore-placement":true,
+            "icon-rotation-alignment":"viewport","icon-pitch-alignment":"viewport"}});
+});
+
+function prepararImagenes(){ map.setPaintProperty("hecha", "line-color", MODOS.camion.color); }
+
+/* ---------- camión en 3D (piezas con volumen sobre el mapa) ----------
+   Cada pieza es una caja: [desde, hasta] metros contados desde el morro hacia atrás, [izq, der] metros del centro,
+   [suelo, techo] metros de altura, color. Cada cuerpo (tractora, remolque, dolly) tiene dos puntos de giro A y B que
+   van siempre SOBRE la ruta: así el remolque sigue a la cabina y en las curvas se dobla como un tráiler de verdad. */
+function tono(hex, f){ // f < 1 oscurece, f > 1 aclara
+  const n = parseInt(String(hex).replace("#", ""), 16) || 0;
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(f >= 1 ? v + (255 - v) * (f - 1) : v * f))));
+  return "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
+}
+const caja = (s0, s1, x0, x1, z0, z1, c) => [s0, s1, x0, x1, z0, z1, c];
+const par = (s0, s1, xi, xo, z0, z1, c) => [caja(s0, s1, -xo, -xi, z0, z1, c), caja(s0, s1, xi, xo, z0, z1, c)];
+const NEGRO = "#0b0b0b", CHASIS = "#1f2937";
+function remolque(o, lona, mega){ // o = metro donde va el pivote (quinta rueda)
+  const T0 = o - 1.3, T1 = T0 + 13.6, base = mega ? 0.85 : 1.2, rueda = mega ? 0.8 : 1.05;
+  return {A: o, B: T1 - 2.8, cajas: [
+    caja(T0, T1, -1.27, 1.27, base, 4.0, lona),                          // caja con lona
+    caja(T0 + 0.6, T1 - 0.4, -1.28, 1.28, base + 0.05, base + 0.25, tono(lona, .7)),   // larguero inferior
+    caja(T1 - 0.05, T1 + 0.03, -1.25, 1.25, base + 0.05, 3.95, tono(lona, .6)),      // puertas traseras
+    caja(T0 + 1.5, T1 - 0.3, -0.55, 0.55, 0.7, base, CHASIS),            // chasis
+    ...par(T1 - 4.4, T1 - 1.3, 0.95, 1.28, 0, rueda, NEGRO),             // 3 ejes
+    caja(T1 - 0.3, T1 - 0.1, -1.2, 1.2, 0.4, 0.58, "#9ca3af"),           // barra trasera
+    ...par(T1 - 0.02, T1 + 0.06, 0.85, 1.2, 0.62, 0.8, "#ff2a2a"),       // pilotos
+  ]};
+}
+function modeloCamion(cfg){
+  const cab = cfg.cab || CAMION_DEF.cab, lona = cfg.lona || CAMION_DEF.lona, tipo = cfg.tipo || "trailer";
+  const tractora = {A: 0, B: 4.6, cajas: [
+    caja(0.15, 6.0, -1.1, 1.1, 0.35, 1.0, CHASIS),                        // chasis
+    ...par(0.8, 1.9, 1.0, 1.28, 0, 1.05, NEGRO),                          // ruedas delanteras
+    ...par(3.9, 5.2, 1.0, 1.28, 0, 1.05, NEGRO),                          // ruedas traseras
+    caja(0.1, 0.25, -1.2, 1.2, 0.4, 0.95, "#d1d5db"),                     // parachoques
+    caja(0.2, 2.45, -1.25, 1.25, 0.9, 3.3, cab),                          // cabina
+    caja(0.06, 0.22, -1.1, 1.1, 2.0, 3.15, "#0f172a"),                    // parabrisas
+    caja(0.06, 0.22, -1.0, -0.55, 1.05, 1.35, "#f8fafc"), caja(0.06, 0.22, 0.55, 1.0, 1.05, 1.35, "#f8fafc"),  // faros
+    caja(0.35, 2.4, -1.2, 1.2, 3.3, 3.85, tono(cab, 1.12)),               // techo alto
+    caja(0.4, 1.3, -1.1, 1.1, 3.85, 4.0, tono(cab, .8)),                  // deflector
+    caja(0.3, 0.45, -0.7, 0.7, 3.85, 3.97, "#fbbf24"),                    // luces de techo
+    ...par(0.35, 0.65, 1.25, 1.55, 2.1, 2.9, "#111"),                     // espejos
+    ...par(2.6, 3.7, 0.85, 1.15, 0.45, 1.0, "#9ca3af"),                   // depósitos
+    caja(3.9, 5.1, -0.85, 0.85, 1.0, 1.12, "#111"),                       // quinta rueda
+  ]};
+  const cuerpos = [tractora, remolque(4.3, lona, tipo === "mega")];
+  if (tipo === "duo"){
+    cuerpos.push({A: 16.8, B: 18.9, cajas: [                              // dolly
+      caja(16.5, 17.6, -0.12, 0.12, 0.5, 0.7, "#374151"),
+      caja(17.4, 19.6, -1.0, 1.0, 0.4, 0.95, CHASIS),
+      ...par(18.2, 19.5, 0.95, 1.28, 0, 1.05, NEGRO),
+      caja(18.3, 19.4, -0.8, 0.8, 0.95, 1.08, "#111"),
+    ]});
+    cuerpos.push(remolque(19.0, lona, false));
+  }
+  return {cuerpos, largo: tipo === "duo" ? 31.4 : 16.6};
+}
+function posAtras(dk){ // punto de la ruta a dk km; antes de la salida, se alarga en línea recta hacia atrás
+  if (dk >= 0) return puntoEn(dk);
+  const p = viaje.coords[0], h = rad(rumboEn(0) + 180), km = -dk;
+  return [p[0] + km * Math.sin(h) / (111.32 * Math.cos(rad(p[1]))), p[1] + km * Math.cos(h) / 110.574];
+}
+function escalaCamion(d){ // el tráiler se ve siempre de unos 95 píxeles, sea cual sea el zoom
+  const mpp = 78271.517 * Math.cos(rad(puntoEn(d)[1])) / 2 ** map.getZoom();
+  return Math.max(1, 95 * mpp / 16.5);
+}
+function pintarCamion3D(d){
+  const mod = viaje.modelo; if (!mod) return;
+  const esc = escalaCamion(d), feats = [];
+  for (const cu of mod.cuerpos){
+    const PA = posAtras(d - cu.A * esc / 1000), PB = posAtras(d - cu.B * esc / 1000);
+    const h = rad(dist(PA, PB) < 1e-9 ? rumboEn(Math.max(0, d)) : rumbo(PB, PA));
+    const sh = Math.sin(h), ch = Math.cos(h), kLon = 1 / (111320 * Math.cos(rad(PA[1]))), kLat = 1 / 110574;
+    for (const [s0, s1, x0, x1, z0, z1, c] of cu.cajas){
+      const anillo = [[x0, s0], [x1, s0], [x1, s1], [x0, s1], [x0, s0]].map(([x, s]) => {
+        const f = (cu.A - s) * esc, xx = x * esc;                       // f: metros hacia delante del pivote
+        return [PA[0] + (xx * ch + f * sh) * kLon, PA[1] + (-xx * sh + f * ch) * kLat];
+      });
+      feats.push({type: "Feature", properties: {c, b: z0 * esc, h: z1 * esc}, geometry: {type: "Polygon", coordinates: [anillo]}});
+    }
+  }
+  map.getSource("camion3d").setData({type: "FeatureCollection", features: feats});
+}
+
+/* ---------- geometría ---------- */
+const R = 6371, rad = g => g*Math.PI/180, grad = r => r*180/Math.PI;
+function dist(a, b){ // km entre [lon,lat]
+  const dLat = rad(b[1]-a[1]), dLon = rad(b[0]-a[0]);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function rumbo(a, b){
+  const y = Math.sin(rad(b[0]-a[0]))*Math.cos(rad(b[1]));
+  const x = Math.cos(rad(a[1]))*Math.sin(rad(b[1])) - Math.sin(rad(a[1]))*Math.cos(rad(b[1]))*Math.cos(rad(b[0]-a[0]));
+  return (grad(Math.atan2(y, x)) + 360) % 360;
+}
+function arco(a, b, n = 160){ // círculo máximo, para avión y barco
+  const f1 = rad(a[1]), l1 = rad(a[0]), f2 = rad(b[1]), l2 = rad(b[0]);
+  const d = 2*Math.asin(Math.sqrt(Math.sin((f2-f1)/2)**2 + Math.cos(f1)*Math.cos(f2)*Math.sin((l2-l1)/2)**2));
+  if (d < 1e-9) return [a.slice(), b.slice()];
+  const out = [];
+  for (let i = 0; i <= n; i++){
+    const f = i/n, A = Math.sin((1-f)*d)/Math.sin(d), B = Math.sin(f*d)/Math.sin(d);
+    const x = A*Math.cos(f1)*Math.cos(l1) + B*Math.cos(f2)*Math.cos(l2);
+    const y = A*Math.cos(f1)*Math.sin(l1) + B*Math.cos(f2)*Math.sin(l2);
+    const z = A*Math.sin(f1) + B*Math.sin(f2);
+    let lon = grad(Math.atan2(y, x));
+    if (out.length){ const prev = out[out.length-1][0]; while (lon - prev > 180) lon -= 360; while (prev - lon > 180) lon += 360; }
+    out.push([lon, grad(Math.atan2(z, Math.sqrt(x*x + y*y)))]);
+  }
+  return out;
+}
+function decodificar(s, prec){ // polilínea codificada (Valhalla usa 6 decimales)
+  let i = 0, lat = 0, lon = 0; const out = [], f = 10**prec;
+  while (i < s.length){
+    for (const k of [0, 1]){
+      let b, sh = 0, r = 0;
+      do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32);
+      const v = (r & 1) ? ~(r >> 1) : (r >> 1);
+      if (k === 0) lat += v; else lon += v;
+    }
+    out.push([lon/f, lat/f]);
+  }
+  return out;
+}
+function aligerar(coords, paso){ // quita puntos muy juntos para que la animación vaya fluida
+  if (coords.length < 3) return coords;
+  const out = [coords[0]]; let acc = 0;
+  for (let i = 1; i < coords.length - 1; i++){
+    acc += dist(coords[i-1], coords[i]);
+    if (acc >= paso){ out.push(coords[i]); acc = 0; }
+  }
+  out.push(coords[coords.length-1]);
+  return out;
+}
+function partirPorParadas(coords, pts){ // una ruta entera → tramos entre lugares
+  const tramos = []; let ini = 0;
+  for (let k = 1; k < pts.length - 1; k++){
+    let mejor = ini, md = Infinity;
+    for (let i = ini; i < coords.length; i++){ const d = dist(coords[i], pts[k]); if (d < md){ md = d; mejor = i; } }
+    tramos.push(coords.slice(ini, mejor + 1)); ini = mejor;
+  }
+  tramos.push(coords.slice(ini));
+  return tramos;
+}
+
+/* ---------- servicios ---------- */
+async function buscarSitio(q){
+  const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=es&q=" + encodeURIComponent(q));
+  if (!r.ok) throw new Error("la búsqueda no responde (" + r.status + ")");
+  return (await r.json()).map(x => {
+    const partes = String(x.display_name || "").split(",").map(s => s.trim());
+    return {nombre: x.name || partes[0], zona: partes.slice(1, 4).join(", "), lat: +x.lat, lon: +x.lon};
+  });
+}
+async function nombreDe(lat, lon){
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=es&lat=${lat}&lon=${lon}`);
+    const j = await r.json(); const a = j.address || {};
+    return a.city || a.town || a.village || a.municipality || a.suburb || (j.display_name || "").split(",")[0] || "";
+  } catch { return ""; }
+}
+async function rutaTomTom(pts){ // mismas medidas y opciones que el navegador, sin tráfico (para el vídeo no hace falta)
+  const p = perfil();
+  const q = new URLSearchParams({key: RC.key, travelMode: "truck", vehicleCommercial: "true", vehicleHeight: p.height, vehicleWidth: p.width,
+    vehicleLength: p.length, vehicleWeight: Math.round(p.weight * 1000), vehicleAxleWeight: Math.round(p.axle * 1000),
+    vehicleMaxSpeed: RC.maxspd || 90, routeType: "fastest", traffic: "false"});
+  q.append("avoid", "unpavedRoads");
+  if (RC.tolls) q.append("avoid", "tollRoads");
+  if (RC.adrOn){ if (p.adr) q.set("vehicleAdrTunnelRestrictionCode", p.adr); q.append("vehicleLoadType", p.adrload || "otherHazmatGeneral"); }
+  const r = await fetch("https://api.tomtom.com/routing/1/calculateRoute/" + pts.map(x => x[1].toFixed(6) + "," + x[0].toFixed(6)).join(":") + "/json?" + q);
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 403 || r.status === 429) throw new Error("la clave de TomTom no responde (¿límite diario?)");
+  if (!r.ok || !j.routes || !j.routes.length) throw new Error((j.detailedError && j.detailedError.message) || "TomTom no encontró ruta");
+  const rt = j.routes[0];
+  return {tramos: rt.legs.map(l => l.points.map(x => [x.longitude, x.latitude])), tiempo: rt.summary.travelTimeInSeconds};
+}
+async function rutaValhalla(pts){
+  const p = perfil();
+  const body = {locations: pts.map(x => ({lat: x[1], lon: x[0]})), costing: "truck", units: "kilometers", directions_type: "none",
+    costing_options: {truck: {height: p.height, width: p.width, length: p.length, weight: p.weight, axle_load: p.axle, hazmat: !!(RC.adrOn && p.adr)}}};
+  const r = await fetch("https://valhalla1.openstreetmap.de/route", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.trip) throw new Error(j.error || ("error " + r.status));
+  return {tramos: j.trip.legs.map(l => decodificar(l.shape, 6)), tiempo: j.trip.summary.time};
+}
+async function calcularRuta(pts){
+  if (RC.key){
+    try { return {...await rutaTomTom(pts), fuente: "Ruta de camión de TomTom con tus medidas (como en el navegador)"}; }
+    catch (e){ const r = await rutaValhalla(pts); return {...r, fuente: "Ruta de camión de Valhalla", aviso: "TomTom no respondió (" + e.message + "): se usó Valhalla."}; }
+  }
+  return {...await rutaValhalla(pts), fuente: "Ruta de camión de Valhalla (no hay clave de TomTom en este móvil)"};
+}
+
+/* ---------- construir el viaje ---------- */
+function montarViaje(res, lugares){
+  let bruto = 0; for (const t of res.tramos) for (let i = 1; i < t.length; i++) bruto += dist(t[i-1], t[i]);
+  const paso = bruto / 3000, coords = [], fines = [0];
+  for (const t0 of res.tramos){ const t = aligerar(t0, paso); if (coords.length) t.shift(); coords.push(...t); fines.push(coords.length - 1); }
+  if (coords.length < 2) throw new Error("la ruta ha salido vacía");
+  const cum = [0];
+  for (let i = 1; i < coords.length; i++) cum.push(cum[i-1] + dist(coords[i-1], coords[i]));
+  const total = cum[cum.length-1];
+  const marcas = lugares.map((l, k) => ({nombre: l.sel.nombre, com: (l.com || "").trim(), d: cum[fines[k]] ?? 0, p: [l.sel.lon, l.sel.lat]}));
+  let o = [Infinity, Infinity], e = [-Infinity, -Infinity];
+  for (const c of coords){ o = [Math.min(o[0], c[0]), Math.min(o[1], c[1])]; e = [Math.max(e[0], c[0]), Math.max(e[1], c[1])]; }
+  return {modo: "camion", coords, cum, total, tiempo: res.tiempo || total / 75 * 3600, marcas, limites: [o, e], fuente: res.fuente, aviso: res.aviso || "",
+          titulo: $("#titulo").value.trim() || (marcas[0].nombre + " → " + marcas[marcas.length-1].nombre),
+          dur: +$("#duracion").value, d3: $("#camara").value === "3d", modelo: modeloCamion(estado.camion)};
+}
+function indiceEn(d){ // último índice con cum <= d
+  const c = viaje.cum; let lo = 0, hi = c.length - 1;
+  while (lo < hi){ const mid = (lo + hi + 1) >> 1; if (c[mid] <= d) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+function puntoEn(d){
+  const v = viaje; d = Math.max(0, Math.min(v.total, d));
+  const i = indiceEn(d); if (i >= v.coords.length - 1) return v.coords[v.coords.length-1].slice();
+  const tramo = v.cum[i+1] - v.cum[i], f = tramo > 0 ? (d - v.cum[i]) / tramo : 0;
+  const a = v.coords[i], b = v.coords[i+1];
+  return [a[0] + (b[0]-a[0])*f, a[1] + (b[1]-a[1])*f];
+}
+function rumboEn(d){
+  const mira = Math.max(0.05, viaje.total * 0.012);
+  const a = Math.min(d, viaje.total - mira), b = a + mira;
+  return rumbo(puntoEn(Math.max(0, a)), puntoEn(b));
+}
+function zoomViaje(){
+  const v = viaje, base = v.modo === "pie" ? 15.5 : v.modo === "bici" ? 15 : 14.5;
+  let z = base - Math.log2(Math.max(v.total, 1) / 3) * 0.9;
+  if (MODOS[v.modo].tipo !== "carretera") z -= 0.8;
+  return Math.max(3.5, Math.min(15.5, z));
+}
+
+/* ---------- pintar en el mapa ---------- */
+function linea(coords){ return {type:"Feature", properties:{}, geometry:{type:"LineString", coordinates:coords}}; }
+function pintarVehiculo(p, h, d = 0){
+  if (viaje.modelo){                                                  // camión: modelo 3D articulado
+    map.getSource("veh").setData(VACIO);
+    pintarCamion3D(d); return;
+  }
+  map.getSource("camion3d").setData(VACIO);
+  const dibujado = !!DIBUJOS[viaje.modo];
+  const haciaDerecha = ((h - map.getBearing() + 360) % 360) < 180;   // en pantalla va hacia la derecha
+  const img = dibujado ? "veh-a" : (haciaDerecha ? "veh-b" : "veh-a");
+  const rot = dibujado ? h : 0;                                      // los dibujados miran hacia donde van
+  map.getSource("veh").setData({type:"FeatureCollection", features:[{type:"Feature", properties:{img, rot}, geometry:{type:"Point", coordinates:p}}]});
+}
+function pintarHecha(d){
+  if (d <= 0){ map.getSource("hecha").setData(VACIO); return; }
+  const i = indiceEn(d);
+  map.getSource("hecha").setData(linea(viaje.coords.slice(0, i + 1).concat([puntoEn(d)])));
+}
+function pintarViaje(){
+  const v = viaje, m = MODOS[v.modo];
+  prepararImagenes(v.modo);
+  map.getSource("total").setData(linea(v.coords));
+  map.getSource("hecha").setData(VACIO);
+  const n = v.marcas.length;
+  map.getSource("paradas").setData({type:"FeatureCollection", features: v.marcas.map((mk, k) => ({
+    type:"Feature", geometry:{type:"Point", coordinates:mk.p},
+    properties:{txt: (k === 0 ? "Salida: " : k === n-1 ? "Llegada: " : k + ". ") + mk.nombre,
+                color: k === 0 ? "#16a34a" : k === n-1 ? "#dc2626" : m.color}}))});
+  pintarVehiculo(v.coords[0], rumboEn(0), 0);
+}
+map.on("zoom", () => { if (!anim && viaje && viaje.modelo) pintarCamion3D(0); });   // mantiene su tamaño en pantalla
+function margen(){
+  const b = $("#barra"), alto = b.classList.contains("oculto") ? 0 : b.offsetHeight;
+  const ancho = window.innerWidth >= 760 && !$("#panel").classList.contains("oculto") ? 420 : 0;
+  return {top: 120, bottom: Math.max(140, alto + 40), left: 40 + ancho, right: 40};
+}
+function encuadrar(dur = 900){
+  map.fitBounds(viaje.limites, {padding: margen(), duration: dur, bearing: 0, pitch: 0, maxZoom: 14, essential: true});
+}
+
+/* ---------- capa de textos (sale en pantalla y en el vídeo) ---------- */
+const capa = $("#capa"), cx = capa.getContext("2d");
+function ajustarCapa(){
+  const mc = map.getCanvas();
+  if (capa.width !== mc.width || capa.height !== mc.height){ capa.width = mc.width; capa.height = mc.height; }
+}
+function rrect(x, y, w, h, r){ cx.beginPath(); cx.moveTo(x+r, y); cx.arcTo(x+w, y, x+w, y+h, r); cx.arcTo(x+w, y+h, x, y+h, r); cx.arcTo(x, y+h, x, y, r); cx.arcTo(x, y, x+w, y, r); cx.closePath(); }
+function lineas(texto, ancho, max){
+  const pal = String(texto).split(/\s+/).filter(Boolean), out = []; let l = "";
+  for (const p of pal){
+    const prueba = l ? l + " " + p : p;
+    if (cx.measureText(prueba).width > ancho && l){ out.push(l); l = p; if (out.length === max) break; } else l = prueba;
+  }
+  if (l && out.length < max) out.push(l);
+  if (out.length === max && pal.join(" ").length > out.join(" ").length) out[max-1] = out[max-1].replace(/.{0,2}$/, "…");
+  return out;
+}
+const FUENTE = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+function fmtKm(k){ return (k < 10 ? k.toLocaleString("es-ES", {maximumFractionDigits:1}) : Math.round(k).toLocaleString("es-ES")) + " km"; }
+function fmtTiempo(s){
+  const min = Math.round(s / 60); if (min < 60) return min + " min";
+  const h = Math.floor(min / 60), m = min % 60; return h + " h" + (m ? " " + m + " min" : "");
+}
+function dibujarCapa(){
+  ajustarCapa();
+  cx.clearRect(0, 0, capa.width, capa.height);
+  if (!anim || !viaje) return;
+  const W = capa.width, H = capa.height, s = W / Math.max(1, capa.clientWidth), m = MODOS[viaje.modo];
+  cx.textBaseline = "alphabetic";
+  // título arriba
+  const tw = Math.min(W - 32*s, 540*s), tx = (W - tw) / 2, ty = 22*s;
+  cx.fillStyle = "rgba(255,255,255,.93)"; cx.shadowColor = "rgba(0,0,0,.25)"; cx.shadowBlur = 14*s;
+  rrect(tx, ty, tw, 66*s, 18*s); cx.fill(); cx.shadowBlur = 0;
+  cx.fillStyle = "#111"; cx.textAlign = "center";
+  cx.font = `700 ${19*s}px ${FUENTE}`;
+  cx.fillText(lineas(viaje.titulo, tw - 28*s, 1)[0] || "", W/2, ty + 29*s);
+  cx.fillStyle = "#555"; cx.font = `${14*s}px ${FUENTE}`;
+  cx.fillText(m.e + " " + m.n + " · " + fmtKm(viaje.total) + " · " + fmtTiempo(viaje.tiempo), W/2, ty + 52*s);
+  // tarjeta de abajo: km recorridos y barra
+  const bw = Math.min(W - 32*s, 540*s), bx = (W - bw) / 2, bh = 64*s, by = H - bh - 30*s;
+  cx.fillStyle = "rgba(255,255,255,.93)"; cx.shadowBlur = 14*s; rrect(bx, by, bw, bh, 18*s); cx.fill(); cx.shadowBlur = 0;
+  const f = viaje.total > 0 ? Math.min(1, (anim.d || 0) / viaje.total) : 0;
+  cx.textAlign = "left"; cx.fillStyle = "#111"; cx.font = `800 ${22*s}px ${FUENTE}`;
+  cx.fillText(m.e + " " + fmtKm(viaje.total * f), bx + 16*s, by + 30*s);
+  cx.textAlign = "right"; cx.fillStyle = "#666"; cx.font = `${14*s}px ${FUENTE}`;
+  cx.fillText("de " + fmtKm(viaje.total), bx + bw - 16*s, by + 28*s);
+  const px = bx + 16*s, pw = bw - 32*s, py = by + 42*s;
+  cx.fillStyle = "#e5e7eb"; rrect(px, py, pw, 9*s, 4.5*s); cx.fill();
+  cx.fillStyle = m.color; rrect(px, py, Math.max(9*s, pw * f), 9*s, 4.5*s); cx.fill();
+  // burbuja de parada / salida / llegada
+  if (anim.burbuja){
+    const b = anim.burbuja, ww = Math.min(W - 32*s, 480*s), wx = (W - ww) / 2;
+    cx.font = `${16*s}px ${FUENTE}`;
+    const txt = b.texto ? lineas(b.texto, ww - 32*s, 4) : [];
+    const hh = 48*s + txt.length * 22*s, wy = by - hh - 14*s;
+    cx.fillStyle = "rgba(17,17,17,.88)"; cx.shadowBlur = 14*s; rrect(wx, wy, ww, hh, 18*s); cx.fill(); cx.shadowBlur = 0;
+    cx.textAlign = "left"; cx.fillStyle = "#fff"; cx.font = `700 ${18*s}px ${FUENTE}`;
+    cx.fillText(lineas(b.titulo, ww - 32*s, 1)[0] || "", wx + 16*s, wy + 31*s);
+    cx.font = `${16*s}px ${FUENTE}`; cx.fillStyle = "#e5e7eb";
+    txt.forEach((l, k) => cx.fillText(l, wx + 16*s, wy + 56*s + k * 22*s));
+  }
+  // créditos del mapa (obligatorios) dentro del vídeo
+  cx.textAlign = "right"; cx.font = `${10*s}px ${FUENTE}`; cx.fillStyle = "rgba(0,0,0,.55)";
+  cx.fillText("© OpenStreetMap · OpenFreeMap", W - 8*s, H - 10*s);
+}
+
+/* ---------- animación ---------- */
+function suave(f){ return 0.5*f + 0.5*(f - Math.sin(2*Math.PI*f)/(2*Math.PI)); } // arranca y frena a media velocidad
+function difAng(a, b){ return ((a - b + 540) % 360) - 180; }
+
+function pasoViaje(ahora, dt){
+  const a = anim, v = viaje;
+  if (a.pausaHasta){ if (ahora < a.pausaHasta) return; a.pausaHasta = 0; a.burbuja = null; }
+  a.tv += dt;
+  const f = Math.min(1, a.tv / a.D);
+  let d = suave(f) * v.total;
+  const sig = v.marcas[a.iMarca];
+  if (sig && a.iMarca < v.marcas.length - 1 && d >= sig.d){
+    d = sig.d; a.iMarca++;
+    a.burbuja = {titulo: "📍 " + sig.nombre, texto: sig.com};
+    a.pausaHasta = ahora + (sig.com ? 3200 : 1500);
+  }
+  a.d = d;
+  const p = puntoEn(d), h = rumboEn(d);
+  a.brg += difAng(h, a.brg) * Math.min(1, dt / 450);
+  a.hv += difAng(h, a.hv) * Math.min(1, dt / 160);                   // giro del vehículo, suavizado
+  // con el camión, la cámara mira un poco por detrás del morro para que se vea el remolque entero
+  const centro = v.modelo ? posAtras(d - v.modelo.largo * 0.35 * escalaCamion(d) / 1000) : p;
+  map.jumpTo({center: centro, zoom: a.zoom, pitch: v.d3 ? 58 : 0, bearing: v.d3 ? a.brg : 0});
+  pintarHecha(d); pintarVehiculo(p, a.hv, d);
+  if (f >= 1 && !a.pausaHasta){ a.fase = "fin"; a.resolver && a.resolver(); }
+}
+function bucle(ahora){
+  requestAnimationFrame(bucle);
+  if (!anim) return;
+  const dt = Math.min(100, ahora - (anim.ult || ahora)); anim.ult = ahora;
+  if (anim.fase === "viaje") pasoViaje(ahora, dt);
+  else if (viaje && viaje.modelo) pintarCamion3D(anim.d || 0);       // al acercar o alejar, que no cambie de tamaño
+  dibujarCapa();
+  if (grab.activo) componer();
+}
+requestAnimationFrame(bucle);
+
+async function reproducir(grabar){
+  if (!viaje || anim) return;
+  const v = viaje;
+  $("#barra").classList.add("oculto"); $("#panel").classList.add("oculto"); $("#parar").classList.remove("oculto");
+  map.resize();
+  prepararImagenes(v.modo);
+  pintarHecha(0); pintarVehiculo(v.coords[0], rumboEn(0), 0);
+  anim = {fase:"intro", d:0, tv:0, D: v.dur * 1000, iMarca: 1, brg: rumboEn(0), hv: rumboEn(0), zoom: zoomViaje(), cancelado:false,
+          burbuja: {titulo: "🚩 Salida: " + v.marcas[0].nombre, texto: v.marcas[0].com}};
+  map.fitBounds(v.limites, {padding:{top:120, bottom:220, left:40, right:40}, duration:0, bearing:0, pitch:0, maxZoom:14});
+  await espera(250);
+  if (grabar && !empezarGrabacion()){ return terminar(); }
+  if (grabar){ $("#grabando").classList.remove("oculto"); }
+  try {
+    await espera(2600); if (anim.cancelado) return terminar();
+    anim.burbuja = null; anim.fase = "acercar";
+    map.flyTo({center: v.coords[0], zoom: anim.zoom, pitch: v.d3 ? 58 : 0, bearing: v.d3 ? anim.brg : 0, duration: 2000, essential: true});
+    await espera(2150); if (anim.cancelado) return terminar();
+    anim.fase = "viaje";
+    await new Promise(r => { anim.resolver = r; });
+    if (anim.cancelado) return terminar();
+    const fin = v.marcas[v.marcas.length - 1];
+    anim.d = v.total;
+    anim.burbuja = {titulo: "🏁 Llegada: " + fin.nombre, texto: fin.com};
+    map.flyTo({center: v.coords[v.coords.length-1], zoom: anim.zoom, pitch: 0, bearing: 0, duration: 1200, essential: true});
+    await espera(2400); if (anim.cancelado) return terminar();
+    map.fitBounds(v.limites, {padding:{top:120, bottom:220, left:40, right:40}, bearing:0, pitch:0, duration:2000, maxZoom:14, essential:true});
+    await espera(2100);
+    anim.burbuja = {titulo: "✅ " + fmtKm(v.total) + " · " + fmtTiempo(v.tiempo), texto: v.marcas.length > 2 ? (v.marcas.length - 2) + (v.marcas.length === 3 ? " parada" : " paradas") + " por el camino" : ""};
+    await espera(2600);
+    return terminar();
+  } catch (e){ console.error(e); return terminar(); }
+}
+async function terminar(){
+  const cancelado = anim && anim.cancelado;
+  if (grab.activo) await pararGrabacion(cancelado);
+  anim = null; dibujarCapa();
+  $("#parar").classList.add("oculto"); $("#grabando").classList.add("oculto");
+  $("#barra").classList.remove("oculto");
+  if (viaje){ pintarHecha(0); pintarVehiculo(viaje.coords[0], rumboEn(0), 0); encuadrar(800); }
+}
+$("#parar").onclick = () => { if (!anim) return; anim.cancelado = true; anim.resolver && anim.resolver(); };
+
+/* ---------- grabación del vídeo ---------- */
+const comp = document.createElement("canvas"), compCx = comp.getContext("2d");
+function componer(){
+  const mc = map.getCanvas();
+  compCx.drawImage(mc, 0, 0, comp.width, comp.height);
+  compCx.drawImage(capa, 0, 0, comp.width, comp.height);
+}
+function empezarGrabacion(){
+  const mc = map.getCanvas();
+  comp.width = mc.width - (mc.width % 2); comp.height = mc.height - (mc.height % 2);
+  const tipos = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  const tipo = (typeof MediaRecorder !== "undefined") ? tipos.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch { return false; } }) : null;
+  if (!tipo || typeof comp.captureStream !== "function"){
+    alert("Este navegador no puede grabar el vídeo. Puedes darle a «▶ Ver» y grabar la pantalla del móvil.");
+    return false;
+  }
+  componer();
+  const flujo = comp.captureStream(30);
+  grab.trozos = []; grab.tipo = tipo;
+  grab.rec = new MediaRecorder(flujo, {mimeType: tipo, videoBitsPerSecond: 6000000});
+  grab.rec.ondataavailable = e => { if (e.data && e.data.size) grab.trozos.push(e.data); };
+  grab.rec.start(500);
+  grab.activo = true;
+  return true;
+}
+function pararGrabacion(cancelado){
+  return new Promise(res => {
+    const rec = grab.rec;
+    rec.onstop = () => {
+      grab.activo = false;
+      if (!cancelado && grab.trozos.length){
+        const blob = new Blob(grab.trozos, {type: grab.tipo.split(";")[0]});
+        mostrarVideo(blob);
+      }
+      res();
+    };
+    try { rec.stop(); } catch { grab.activo = false; res(); }
+  });
+}
+function mostrarVideo(blob){
+  if (grab.url) URL.revokeObjectURL(grab.url);
+  grab.blob = blob; grab.url = URL.createObjectURL(blob);
+  const ext = blob.type.includes("mp4") ? "mp4" : "webm";
+  const fecha = new Date().toISOString().slice(0, 10);
+  const nombre = "mi-ruta-" + fecha + "." + ext;
+  $("#vidPrev").src = grab.url;
+  $("#vidBajar").href = grab.url; $("#vidBajar").download = nombre;
+  $("#vidTexto").textContent = "Vídeo listo (" + ext.toUpperCase() + ", " + (blob.size / 1048576).toFixed(1) + " MB)." +
+    (ext === "webm" ? " Formato WebM: se ve en el ordenador y en Android; en iPhone puede no abrirse." : "");
+  const archivo = new File([blob], nombre, {type: blob.type});
+  const puede = navigator.canShare && (() => { try { return navigator.canShare({files:[archivo]}); } catch { return false; } })();
+  const bc = $("#vidCompartir");
+  bc.classList.toggle("oculto", !puede);
+  bc.onclick = () => navigator.share({files:[archivo], title: viaje ? viaje.titulo : "Mi Ruta"}).catch(() => {});
+  $("#dlg").classList.remove("oculto");
+}
+$("#vidCerrar").onclick = () => { $("#dlg").classList.add("oculto"); $("#vidPrev").pause(); };
+
+/* ---------- formulario ---------- */
+function nombreCorto(x){ return String(x.name || "Sitio").split(",")[0].trim(); }
+function pintarUltimos(){
+  const R = Array.isArray(RC.recent) ? RC.recent : [];
+  $("#bUltimos").classList.toggle("oculto", !R.length);
+  $("#ultimos").innerHTML = R.map((r, k) => {
+    const n = (r.stops || []).length;
+    const f = r.t ? new Date(r.t).toLocaleString("es-ES", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"}) : "";
+    return `<button type="button" data-k="${k}">🕘 ${esc(nombreCorto(r.dest || {}))}${n ? ` · ${n} parada${n > 1 ? "s" : ""}` : ""}<small>${esc(f)}</small></button>`;
+  }).join("");
+}
+$("#ultimos").onclick = e => {
+  const b = e.target.closest("[data-k]"); if (!b) return;
+  const r = RC.recent[+b.dataset.k]; if (!r || !r.dest) return;
+  const aSel = x => ({nombre: nombreCorto(x), zona: "", lat: +x.lat, lon: +x.lon});
+  const salida = estado.lugares[0];
+  estado.lugares = [salida, ...(r.stops || []).map(s => ({...nuevoLugar(), sel: aSel(s)})), {...nuevoLugar(), sel: aSel(r.dest)}];
+  pintarLugares();
+  mensaje(salida.sel ? "Viaje puesto. Pulsa «Crear vídeo»." : "Viaje puesto. Ahora elige la salida (📍 Aquí o ⭐ un favorito).");
+};
+function favoritos(){ return (Array.isArray(RC.favs) ? RC.favs : []).map(f => ({nombre: nombreCorto(f), zona: "⭐ Favorito", lat: +f.lat, lon: +f.lon})); }
+function pintarLugares(){
+  const n = estado.lugares.length;
+  $("#lugares").innerHTML = estado.lugares.map((l, i) => {
+    const rol = i === 0 ? "🚩 Salida" : i === n-1 ? "🏁 Llegada" : "📍 Parada " + i;
+    let h = `<div class="lugar" data-i="${i}"><div class="lcab"><span>${rol}</span>${i > 0 && i < n-1 ? '<button type="button" class="x" data-acc="quitar">Quitar</button>' : ""}</div>`;
+    if (l.sel){
+      h += `<div class="elegido"><div><b>${esc(l.sel.nombre)}</b><small>${esc(l.sel.zona)}</small></div><button type="button" class="sec" data-acc="cambiar">Cambiar</button></div>`;
+    } else {
+      h += `<div class="busca"><input data-campo="q" value="${esc(l.q)}" placeholder="Ciudad, empresa o dirección" enterkeyhint="search" autocomplete="off">` +
+           `<button type="button" data-acc="buscar" ${l.buscando ? "disabled" : ""}>${l.buscando ? "…" : "Buscar"}</button></div>` +
+           `<div class="rapidos">${i === 0 ? '<button type="button" class="sec" data-acc="aqui">📍 Aquí</button>' : ""}` +
+           (favoritos().length ? '<button type="button" class="sec" data-acc="favs">⭐ Favoritos</button>' : "") + `</div>`;
+      if (l.res) h += l.res.length
+        ? `<div class="res">${l.res.map((r, k) => `<button type="button" data-acc="elegir" data-k="${k}"><b>${esc(r.nombre)}</b><small>${esc(r.zona)}</small></button>`).join("")}</div>`
+        : `<div class="vacio" style="margin-top:6px">Sin resultados. Prueba con otro nombre o añade la provincia.</div>`;
+    }
+    h += `<input class="com" data-campo="com" value="${esc(l.com)}" maxlength="140" placeholder="Comentario para el vídeo (opcional)">`;
+    return h + "</div>";
+  }).join("");
+}
+async function buscar(i){
+  const l = estado.lugares[i], q = (l.q || "").trim();
+  if (q.length < 2){ mensaje("Escribe al menos 2 letras para buscar.", true); return; }
+  l.buscando = true; pintarLugares();
+  try { l.res = await buscarSitio(q); mensaje(""); } catch (e){ l.res = null; mensaje("No se pudo buscar: " + e.message, true); }
+  l.buscando = false; pintarLugares();
+}
+function aqui(i){
+  if (!navigator.geolocation){ mensaje("Este móvil no da la ubicación.", true); return; }
+  mensaje("Buscando tu ubicación…");
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const lat = pos.coords.latitude, lon = pos.coords.longitude;
+    const n = await nombreDe(lat, lon);
+    estado.lugares[i].sel = {nombre: n || "Mi ubicación", zona: "📍 Donde estás ahora", lat, lon};
+    estado.lugares[i].res = null; pintarLugares(); mensaje("");
+  }, () => mensaje("No se pudo saber tu ubicación (¿permiso de ubicación?).", true), {enableHighAccuracy: true, timeout: 15000});
+}
+$("#lugares").addEventListener("click", e => {
+  const b = e.target.closest("[data-acc]"); if (!b) return;
+  const i = +b.closest(".lugar").dataset.i, l = estado.lugares[i];
+  const acc = b.dataset.acc;
+  if (acc === "buscar") buscar(i);
+  if (acc === "aqui") aqui(i);
+  if (acc === "favs"){ l.res = favoritos(); pintarLugares(); }
+  if (acc === "elegir"){ l.sel = l.res[+b.dataset.k]; l.res = null; pintarLugares(); }
+  if (acc === "cambiar"){ l.q = l.sel.nombre; l.sel = null; l.res = null; pintarLugares(); }
+  if (acc === "quitar"){ estado.lugares.splice(i, 1); pintarLugares(); }
+});
+$("#lugares").addEventListener("input", e => {
+  const c = e.target.dataset.campo; if (c) estado.lugares[+e.target.closest(".lugar").dataset.i][c] = e.target.value;
+});
+$("#lugares").addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.dataset.campo === "q"){ e.preventDefault(); buscar(+e.target.closest(".lugar").dataset.i); }
+});
+$("#addParada").onclick = () => {
+  if (estado.lugares.length >= 12){ mensaje("Como mucho 10 paradas.", true); return; }
+  estado.lugares.splice(estado.lugares.length - 1, 0, nuevoLugar()); pintarLugares();
+};
+$("#invertir").onclick = () => { estado.lugares.reverse(); pintarLugares(); };
+function mensaje(t, mal){ const m = $("#msg"); m.textContent = t; m.classList.toggle("mal", !!mal); }
+
+function pintarCamionForm(){
+  $("#cTipo").value = estado.camion.tipo; $("#cCab").value = estado.camion.cab; $("#cLona").value = estado.camion.lona;
+  const p = perfil();
+  $("#perfilInfo").textContent = "La ruta usa las medidas de tu camión en Ruta Camión: «" + p.name + "» · " + p.height + " m alto · " +
+    p.length + " m largo · " + p.weight + " t" + (RC.key ? " · TomTom" : " · sin clave de TomTom (se usa Valhalla)") + ".";
+}
+$("#cTipo").onchange = e => { estado.camion.tipo = e.target.value; guardarAjustes(); };
+$("#cCab").oninput = e => { estado.camion.cab = e.target.value; guardarAjustes(); };
+$("#cLona").oninput = e => { estado.camion.lona = e.target.value; guardarAjustes(); };
+$("#duracion").onchange = guardarAjustes; $("#camara").onchange = guardarAjustes;
+
+$("#crear").onclick = async () => {
+  if (!estado.lugares[0].sel || !estado.lugares[estado.lugares.length-1].sel){ mensaje("Elige la salida y la llegada.", true); return; }
+  if (estado.lugares.some(l => !l.sel)){ mensaje("Hay paradas sin elegir: elige el sitio o pulsa «Quitar».", true); return; }
+  const btn = $("#crear"); btn.disabled = true; btn.textContent = "Calculando la ruta…"; mensaje("");
+  try {
+    await mapaListo;
+    const lugares = estado.lugares.map(l => ({sel: l.sel, com: l.com}));
+    const res = await calcularRuta(lugares.map(l => [l.sel.lon, l.sel.lat]));
+    viaje = montarViaje(res, lugares);
+    pintarViaje();
+    $("#info").innerHTML = `<b>🚛 ${esc(viaje.titulo)}</b><small>${fmtKm(viaje.total)} · unas ${fmtTiempo(viaje.tiempo)} · ${esc(viaje.fuente)}</small>` +
+      (viaje.aviso ? `<small class="aviso">⚠️ ${esc(viaje.aviso)}</small>` : "");
+    $("#panel").classList.add("oculto"); $("#barra").classList.remove("oculto");
+    encuadrar(1200);
+  } catch (e){ console.error(e); mensaje("No se pudo crear: " + e.message, true); }
+  btn.disabled = false; btn.textContent = "Crear vídeo";
+};
+$("#editar").onclick = () => { $("#barra").classList.add("oculto"); $("#panel").classList.remove("oculto"); };
+$("#ver").onclick = () => reproducir(false);
+$("#grabar").onclick = () => reproducir(true);
+
+(() => { const a = leerAjustes(); if (a.dur) $("#duracion").value = a.dur; if (a.camara) $("#camara").value = a.camara; })();
+window.addEventListener("resize", () => map.resize());
+pintarUltimos(); pintarLugares(); pintarCamionForm();
+</script>
+</body>
+</html>
