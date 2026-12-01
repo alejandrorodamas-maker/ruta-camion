@@ -101,7 +101,12 @@ body.navmode #top,body.navmode #fabs,body.navmode #card,body.navmode #ver{displa
 #navarrow{width:68px;height:68px;flex:none;display:flex;align-items:center;justify-content:center}
 #navdist{font-size:32px;font-weight:800;line-height:1;letter-spacing:-.5px}
 #navtxt{font-size:17px;font-weight:600;margin-top:4px;line-height:1.25}
-#navroad{font-size:13px;color:#bfdbfe;margin-top:3px}
+#navroad{font-size:13px;color:#bfdbfe;margin-top:4px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.pl{display:inline-block;border-radius:5px;padding:1px 6px;font-weight:800;font-size:13px;line-height:1.35;color:#fff;border:1.5px solid #fff;white-space:nowrap}
+.pl.aut{background:#1d4ed8}.pl.nac{background:#14532d}.pl.otr{background:#c2410c}.pl.eur{background:#15803d}
+.pl.sal{background:#fff;color:#1e3a8a;border-color:#1e3a8a}
+.hacia{font-weight:700;color:#fff}
+#steps .pl{font-size:11px;padding:0 4px;margin-left:4px}
 #lanes{display:none;gap:4px;margin-top:10px;justify-content:center;background:#00000055;border-radius:12px;padding:6px}
 .lane{width:36px;height:40px;border-radius:8px;display:flex;align-items:center;justify-content:center;opacity:.3;border:2px solid transparent}
 .lane.on{opacity:1;background:#ffffff26;border-color:#ffffff88}
@@ -389,7 +394,7 @@ button.sec.on{background:#b45309;color:#fff}
 
 <script>
 "use strict";
-const VER="3.8";
+const VER="3.10";
 const BETA=location.pathname.indexOf("/beta/")>=0;
 const TT="https://api.tomtom.com";
 const $=id=>document.getElementById(id);
@@ -834,7 +839,7 @@ function renderCard(){
   const sl=$("stoplist");sl.innerHTML="";
   stops.forEach((s,i)=>{const d=document.createElement("div");d.className="stoprow";const sp=document.createElement("span");sp.textContent=`Parada ${i+1}: ${shortName(s)}`;const b=document.createElement("button");b.textContent="✕";b.onclick=()=>{stops.splice(i,1);refreshMarkers();calc()};d.append(sp,b);sl.appendChild(d)});
   $("stepsum").textContent=`Indicaciones (${ins.length})`;
-  $("steps").innerHTML=ins.map(i=>`<div>${arrowSVG(i.maneuver,24,"#e2e8f0",i.roundaboutExitNumber)}<span>${esc(i.message||"")}</span></div>`).join("");
+  $("steps").innerHTML=ins.map(i=>`<div>${arrowSVG(i.maneuver,24,"#e2e8f0",i.roundaboutExitNumber)}<span>${esc(txtMan(i))}${i.exitNumber?`<span class="pl sal">SALIDA ${esc(i.exitNumber)}</span>`:""}</span></div>`).join("");
   $("card").style.display="block";
   document.documentElement.style.setProperty("--cardh",$("card").offsetHeight+"px");
 }
@@ -1276,13 +1281,42 @@ function stopNav(){
 }
 $("bnav").onclick=startNav;
 
+
+/* ---------- textos de las maniobras (2/12) ----------
+   TomTom escribe «Autovía del Mediterráneo/A-7/E-15»: la voz del iPhone leía «Mediterráneo/A» como «mediterráneo o
+   mediterránea». Aquí se quitan las barras, se dejan los números de carretera una vez, se añade «hacia …» si el
+   cartel no salía en la frase y se pasan a minúsculas los carteles en MAYÚSCULAS. */
+const REF=/^([A-Z]{1,3}-\d+[A-Z]?)(.*)$/s;
+const capi=t=>t.replace(/(^|[\s(])([A-ZÁÉÍÓÚÀÈÒÇÑÜ][A-ZÁÉÍÓÚÀÈÒÇÑÜ'·]{2,})(?=$|[\s),.])/g,(x,a,w)=>a+w[0]+w.slice(1).toLowerCase());
+function txtMan(m,voz,campo){
+  let t=(m&&m[campo||"message"])||"";if(!t)return"";
+  const p=t.split("/");let out=p[0],refs=[],ini=0;
+  const flush=()=>{if(!refs.length)return;const tramo=out.slice(ini);let r=[...new Set(refs)];const sinE=r.filter(x=>!/^E-/.test(x));
+    r=sinE.length||/\b[A-Z]{1,3}-\d/.test(tramo)?sinE:r;r=r.filter(x=>!tramo.includes(x));refs=[];
+    if(r.length)out+=voz?", "+r.join(", ")+",":" ("+r.join(", ")+")"};
+  for(let i=1;i<p.length;i++){const x=p[i].match(REF);if(x){refs.push(x[1]);if(x[2]){flush();ini=out.length;out+=x[2]}}else{flush();ini=out.length;out+=", "+p[i]}}
+  flush();
+  const sp=m.signpostText&&campo!=="combinedMessage"?capi(m.signpostText):"";
+  out=capi(out);
+  if(sp&&!out.toLowerCase().includes(sp.toLowerCase()))out+=" hacia "+sp;
+  if(voz)out=out.replace(/\b([A-Z]{1,3})-(\d+)([A-Z]?)\b/g,"$1 $2$3");
+  return out.replace(/,\s*,/g,",").replace(/\s+,/g,",").replace(/,\s*(hacia|luego)\b/g,", $1").replace(/[,\s]+$/,"").replace(/\s{2,}/g," ").trim();
+}
+function claseRef(r){return/^(A|AP)-/.test(r)?"aut":/^N-/.test(r)?"nac":/^E-/.test(r)?"eur":"otr"}
+function placas(m){ // salida + carreteras + hacia dónde, como en los carteles
+  if(!m)return"";const h=[];
+  if(m.exitNumber)h.push(`<span class="pl sal">SALIDA ${esc(m.exitNumber)}</span>`);
+  let rs=[...new Set(m.roadNumbers||[])];const sinE=rs.filter(x=>!/^E-/.test(x));if(sinE.length)rs=sinE;
+  for(const r of rs)h.push(`<span class="pl ${claseRef(r)}">${esc(r)}</span>`);
+  if(m.signpostText)h.push(`<span class="hacia">→ ${esc(capi(m.signpostText))}</span>`);
+  return h.join("");
+}
 /* ---------- Planificar: la ruta en el mapa, paso a paso a mano ---------- */
 let planOn=false,planPts=[],planI=-1;
 function planBuild(){
   planPts=[];
   for(const m of ins){const i=Math.min(m.pointIndex||0,shape.length-1);if(!shape[i])continue;
-    const road=[m.exitNumber?"Salida "+m.exitNumber:"",(m.roadNumbers||[]).join(" · "),m.signpostText||""].filter(Boolean).join(" · ");
-    planPts.push({d:cum[i]||0,ll:shape[i],man:m.maneuver,rex:m.roundaboutExitNumber,txt:m.message||"Sigue recto",road})}
+    planPts.push({d:cum[i]||0,ll:shape[i],man:m.maneuver,rex:m.roundaboutExitNumber,txt:txtMan(m)||"Sigue recto",road:"",rh:placas(m)})}
   for(const g of sigs)if(g.on&&g.pos!=null)planPts.push({d:g.pos,ll:g.ll,sig:g,txt:g.name,road:g.road||""});
   planPts.sort((a,b)=>a.d-b.d);
 }
@@ -1303,7 +1337,7 @@ function planGo(dir){
   planI=i;const p=planPts[i],tot=cum[cum.length-1]||0;
   follow=false;map.flyTo({center:p.ll,zoom:p.sig?16:15.5,bearing:0,pitch:0,duration:S.eco?0:1100});
   const ico=p.sig?`<div style="font-size:30px">${p.sig.red?"🚧":"🟠"}</div>`:arrowSVG(p.man,44,"#fff",p.rex);
-  planBanner(`${ico}<div style="min-width:0"><b>${esc(p.txt)}</b><small>${p.road?esc(p.road)+" · ":""}km ${Math.round(p.d/1000)} de ${Math.round(tot/1000)} · ${i+1}/${planPts.length}</small></div>`);
+  planBanner(`${ico}<div style="min-width:0"><b>${esc(p.txt)}</b><small>${p.rh?`<span style="display:inline-flex;flex-wrap:wrap;gap:4px;margin-right:6px">${p.rh}</span>`:p.road?esc(p.road)+" · ":""}km ${Math.round(p.d/1000)} de ${Math.round(tot/1000)} · ${i+1}/${planPts.length}</small></div>`);
 }
 function planAltsUI(){
   const pa=$("planalts");
@@ -1428,13 +1462,12 @@ function onPos(p){
   if(ni){
     $("navarrow").innerHTML=arrowSVG(ni.maneuver,64,"#fff",ni.roundaboutExitNumber);
     $("navdist").textContent=fmtD(nd);
-    $("navtxt").textContent=ni.message||"Sigue recto";
-    const road=[ni.exitNumber?"Salida "+ni.exitNumber:"",(ni.roadNumbers||[]).join(" · "),ni.signpostText||""].filter(Boolean).join(" · ");
-    $("navroad").textContent=road;
+    $("navtxt").textContent=txtMan(ni)||"Sigue recto";
+    $("navroad").innerHTML=placas(ni);
     const fast=(kmh||0)>70,far=fast?1200:400,near=fast?250:70;
-    const msg=ni.possibleCombineWithNext&&ni.combinedMessage?ni.combinedMessage:ni.message;
+    const msg=ni.possibleCombineWithNext&&ni.combinedMessage?txtMan(ni,true,"combinedMessage"):txtMan(ni,true);
     const lc=t=>t?t[0].toLowerCase()+t.slice(1):"";
-    if(nd<=far&&nd>near*2)once(spoken,pkey(ni.pointIndex,"a"),`En ${fmtD(nd)}, ${lc(ni.message)}`);
+    if(nd<=far&&nd>near*2)once(spoken,pkey(ni.pointIndex,"a"),`En ${fmtD(nd)}, ${lc(txtMan(ni,true))}`);
     if(nd<=near&&!/ARRIVE/.test(ni.maneuver||""))once(spoken,pkey(ni.pointIndex,"b"),msg);
     // Y luego…
     const nx=ins[ins.indexOf(ni)+1],th=$("then");
