@@ -96,6 +96,8 @@ a.lnk{color:#93c5fd;text-decoration:underline;cursor:pointer}
 body.navmode #nav{display:block}
 body.navmode #top,body.navmode #fabs,body.navmode #card,body.navmode #ver{display:none!important}
 #navtop{pointer-events:auto;position:absolute;left:8px;right:8px;top:calc(8px + var(--sat));max-width:560px;margin:0 auto;background:linear-gradient(135deg,#1d4ed8,#0b3b8f);border-radius:20px;padding:12px 14px;box-shadow:0 6px 24px #0009}
+#navtop[data-via=nac],#planstep[data-via=nac]{background:linear-gradient(135deg,#15803d,#0b4423)}
+#navtop[data-via=otr],#planstep[data-via=otr]{background:linear-gradient(135deg,#c2410c,#7c2d12)}
 #navtop.lost{background:linear-gradient(135deg,#7f1d1d,#450a0a)}
 #navmain{display:flex;gap:12px;align-items:center}
 #navarrow{width:68px;height:68px;flex:none;display:flex;align-items:center;justify-content:center}
@@ -394,7 +396,7 @@ button.sec.on{background:#b45309;color:#fff}
 
 <script>
 "use strict";
-const VER="3.10";
+const VER="3.11";
 const BETA=location.pathname.indexOf("/beta/")>=0;
 const TT="https://api.tomtom.com";
 const $=id=>document.getElementById(id);
@@ -1302,6 +1304,14 @@ function txtMan(m,voz,campo){
   if(voz)out=out.replace(/\b([A-Z]{1,3})-(\d+)([A-Z]?)\b/g,"$1 $2$3");
   return out.replace(/,\s*,/g,",").replace(/\s+,/g,",").replace(/,\s*(hacia|luego)\b/g,", $1").replace(/[,\s]+$/,"").replace(/\s{2,}/g," ").trim();
 }
+function viaDe(m){ // color del cartel de arriba: autovía/autopista azul, nacional verde, autonómica naranja
+  if(!m)return"";const rs=(m.roadNumbers||[]).filter(x=>!/^E-/.test(x));
+  if(rs.length)return claseRef(rs[0]);
+  const st=(m.street||"")+" "+(m.message||"");
+  if(/\b(Autov[ií]a|Autopista)\b/i.test(st)||/\bE-\d/.test(st))return"aut";
+  if(/Carretera Nacional|\bN-\d/i.test(st))return"nac";
+  return"";
+}
 function claseRef(r){return/^(A|AP)-/.test(r)?"aut":/^N-/.test(r)?"nac":/^E-/.test(r)?"eur":"otr"}
 function placas(m){ // salida + carreteras + hacia dónde, como en los carteles
   if(!m)return"";const h=[];
@@ -1316,11 +1326,11 @@ let planOn=false,planPts=[],planI=-1;
 function planBuild(){
   planPts=[];
   for(const m of ins){const i=Math.min(m.pointIndex||0,shape.length-1);if(!shape[i])continue;
-    planPts.push({d:cum[i]||0,ll:shape[i],man:m.maneuver,rex:m.roundaboutExitNumber,txt:txtMan(m)||"Sigue recto",road:"",rh:placas(m)})}
+    planPts.push({d:cum[i]||0,ll:shape[i],man:m.maneuver,rex:m.roundaboutExitNumber,txt:txtMan(m)||"Sigue recto",road:"",rh:placas(m),via:viaDe(m)})}
   for(const g of sigs)if(g.on&&g.pos!=null)planPts.push({d:g.pos,ll:g.ll,sig:g,txt:g.name,road:g.road||""});
   planPts.sort((a,b)=>a.d-b.d);
 }
-function planBanner(html){$("planstep").innerHTML=html}
+function planBanner(html,via){$("planstep").innerHTML=html;$("planstep").dataset.via=via||""}
 function planAll(){
   const b=new maplibregl.LngLatBounds();shape.forEach(x=>b.extend(x));alts.forEach(a=>a.shape.forEach(x=>b.extend(x)));
   if(shape.length)map.fitBounds(b,{padding:{top:110,bottom:($("planbot").offsetHeight||170)+20,left:30,right:70},maxZoom:15,duration:S.eco?0:800});
@@ -1337,7 +1347,7 @@ function planGo(dir){
   planI=i;const p=planPts[i],tot=cum[cum.length-1]||0;
   follow=false;map.flyTo({center:p.ll,zoom:p.sig?16:15.5,bearing:0,pitch:0,duration:S.eco?0:1100});
   const ico=p.sig?`<div style="font-size:30px">${p.sig.red?"🚧":"🟠"}</div>`:arrowSVG(p.man,44,"#fff",p.rex);
-  planBanner(`${ico}<div style="min-width:0"><b>${esc(p.txt)}</b><small>${p.rh?`<span style="display:inline-flex;flex-wrap:wrap;gap:4px;margin-right:6px">${p.rh}</span>`:p.road?esc(p.road)+" · ":""}km ${Math.round(p.d/1000)} de ${Math.round(tot/1000)} · ${i+1}/${planPts.length}</small></div>`);
+  planBanner(`${ico}<div style="min-width:0"><b>${esc(p.txt)}</b><small>${p.rh?`<span style="display:inline-flex;flex-wrap:wrap;gap:4px;margin-right:6px">${p.rh}</span>`:p.road?esc(p.road)+" · ":""}km ${Math.round(p.d/1000)} de ${Math.round(tot/1000)} · ${i+1}/${planPts.length}</small></div>`,p.via);
 }
 function planAltsUI(){
   const pa=$("planalts");
@@ -1464,6 +1474,7 @@ function onPos(p){
     $("navdist").textContent=fmtD(nd);
     $("navtxt").textContent=txtMan(ni)||"Sigue recto";
     $("navroad").innerHTML=placas(ni);
+    $("navtop").dataset.via=viaDe(ni);
     const fast=(kmh||0)>70,far=fast?1200:400,near=fast?250:70;
     const msg=ni.possibleCombineWithNext&&ni.combinedMessage?txtMan(ni,true,"combinedMessage"):txtMan(ni,true);
     const lc=t=>t?t[0].toLowerCase()+t.slice(1):"";
