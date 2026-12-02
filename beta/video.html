@@ -134,15 +134,23 @@ input.color{height:46px;padding:4px}
     <div class="tit">Camión</div>
     <label class="campo">Tipo
       <select id="cTipo">
-        <option value="trailer">Tráiler (16,5 m)</option>
+        <option value="caja">Tráiler de caja (blanca, como el nuestro)</option>
+        <option value="trailer">Tráiler de lona (16,5 m)</option>
         <option value="mega">Megatráiler (gran volumen, ruedas bajas)</option>
         <option value="duo">Dúo tráiler (31,7 m, dos remolques)</option>
       </select>
     </label>
     <div class="fila" style="margin-top:8px">
       <label class="campo">Cabina<input id="cCab" type="color" class="color"></label>
-      <label class="campo">Lona<input id="cLona" type="color" class="color"></label>
+      <label class="campo">Caja / lona<input id="cLona" type="color" class="color"></label>
     </div>
+    <label class="campo" style="margin-top:8px">Tamaño en el vídeo
+      <select id="cTam">
+        <option value="80">Normal</option>
+        <option value="115">Grande</option>
+        <option value="155">Muy grande</option>
+      </select>
+    </label>
     <div class="info" id="perfilInfo"></div>
   </div>
 
@@ -216,8 +224,8 @@ function perfil(){
 }
 
 /* ---------- ajustes propios del vídeo ---------- */
-const CLAVE_VIDEO = "rc-video.v1";
-const CAMION_DEF = {tipo: "trailer", cab: "#d71920", lona: "#d71920"};
+const CLAVE_VIDEO = "rc-video.v2";   // 02/12: v2 para que entren los nuevos valores (cabina roja, caja blanca)
+const CAMION_DEF = {tipo: "caja", cab: "#c8102e", lona: "#eef1f5", tam: "80"};
 function leerAjustes(){ try { return {...CAMION_DEF, ...(JSON.parse(localStorage.getItem(CLAVE_VIDEO)) || {})}; } catch { return {...CAMION_DEF}; } }
 function guardarAjustes(){
   try { localStorage.setItem(CLAVE_VIDEO, JSON.stringify({...estado.camion, dur: $("#duracion").value, camara: $("#camara").value, ruta: estado.ruta})); } catch {}
@@ -290,6 +298,23 @@ function tono(hex, f){ // f < 1 oscurece, f > 1 aclara
 const caja = (s0, s1, x0, x1, z0, z1, c) => [s0, s1, x0, x1, z0, z1, c];
 const par = (s0, s1, xi, xo, z0, z1, c) => [caja(s0, s1, -xo, -xi, z0, z1, c), caja(s0, s1, xi, xo, z0, z1, c)];
 const NEGRO = "#0b0b0b", CHASIS = "#1f2937";
+function remolqueCaja(o, color, cab){ // 02/12: caja cerrada blanca (tipo frigorífico), como el camión de José
+  const T0 = o - 1.3, T1 = T0 + 13.6, base = 1.2;
+  return {A: o, B: T1 - 2.8, cajas: [
+    caja(T0, T1, -1.28, 1.28, base, 4.0, color),                         // caja
+    caja(T0 + 0.1, T1 - 0.1, -1.29, 1.29, base + 0.02, base + 0.22, cab), // franja de color abajo
+    caja(T0 + 0.1, T1 - 0.1, -1.29, 1.29, 3.82, 3.96, tono(color, .86)),  // remate de arriba
+    caja(T0 - 0.42, T0, -0.95, 0.95, 2.35, 3.75, "#9ca3af"),             // equipo de frío delante
+    caja(T0 - 0.44, T0 - 0.4, -0.8, 0.8, 2.5, 3.6, "#4b5563"),           // rejilla
+    caja(T1 - 0.02, T1 + 0.04, -1.25, 1.25, base + 0.05, 3.95, tono(color, .8)), // puertas traseras
+    caja(T1 + 0.04, T1 + 0.07, -0.03, 0.03, base + 0.1, 3.9, "#475569"),  // junta de las puertas
+    ...par(T0 + 3.2, T1 - 4.7, 1.12, 1.27, 0.5, base, "#374151"),         // faldones laterales
+    caja(T0 + 1.5, T1 - 0.3, -0.55, 0.55, 0.7, base, CHASIS),            // chasis
+    ...par(T1 - 4.4, T1 - 1.3, 0.95, 1.28, 0, 1.05, NEGRO),              // 3 ejes
+    caja(T1 - 0.3, T1 - 0.1, -1.2, 1.2, 0.4, 0.58, "#9ca3af"),           // barra trasera
+    ...par(T1 + 0.03, T1 + 0.09, 0.85, 1.2, 0.62, 0.8, "#ff2a2a"),       // pilotos
+  ]};
+}
 function remolque(o, lona, mega){ // o = metro donde va el pivote (quinta rueda)
   const T0 = o - 1.3, T1 = T0 + 13.6, base = mega ? 0.85 : 1.2, rueda = mega ? 0.8 : 1.05;
   return {A: o, B: T1 - 2.8, cajas: [
@@ -319,7 +344,7 @@ function modeloCamion(cfg){
     ...par(2.6, 3.7, 0.85, 1.15, 0.45, 1.0, "#9ca3af"),                   // depósitos
     caja(3.9, 5.1, -0.85, 0.85, 1.0, 1.12, "#111"),                       // quinta rueda
   ]};
-  const cuerpos = [tractora, remolque(4.3, lona, tipo === "mega")];
+  const cuerpos = [tractora, tipo === "caja" ? remolqueCaja(4.3, lona, cab) : remolque(4.3, lona, tipo === "mega")];
   if (tipo === "duo"){
     cuerpos.push({A: 16.8, B: 18.9, cajas: [                              // dolly
       caja(16.5, 17.6, -0.12, 0.12, 0.5, 0.7, "#374151"),
@@ -336,9 +361,9 @@ function posAtras(dk){ // punto de la ruta a dk km; antes de la salida, se alarg
   const p = viaje.coords[0], h = rad(rumboEn(0) + 180), km = -dk;
   return [p[0] + km * Math.sin(h) / (111.32 * Math.cos(rad(p[1]))), p[1] + km * Math.cos(h) / 110.574];
 }
-function escalaCamion(d){ // el tráiler se ve siempre de unos 80 píxeles, sea cual sea el zoom
+function escalaCamion(d){ // el tráiler se ve siempre del mismo tamaño (Normal 80 px, Grande 115, Muy grande 155), sea cual sea el zoom
   const mpp = 78271.517 * Math.cos(rad(puntoEn(d)[1])) / 2 ** map.getZoom();
-  return Math.max(1, 80 * mpp / 16.5);
+  return Math.max(1, (+estado.camion.tam || 80) * mpp / 16.5);
 }
 function pintarCamion3D(d){
   const mod = viaje.modelo; if (!mod) return;
@@ -836,12 +861,14 @@ $("#invertir").onclick = () => { estado.lugares.reverse(); pintarLugares(); };
 function mensaje(t, mal){ const m = $("#msg"); m.textContent = t; m.classList.toggle("mal", !!mal); }
 
 function pintarCamionForm(){
+  $("#cTam").value = estado.camion.tam || "80";
   $("#cTipo").value = estado.camion.tipo; $("#cCab").value = estado.camion.cab; $("#cLona").value = estado.camion.lona;
   const p = perfil();
   $("#perfilInfo").textContent = "La ruta usa las medidas de tu camión en Ruta Camión: «" + p.name + "» · " + p.height + " m alto · " +
     p.length + " m largo · " + p.weight + " t" + (RC.key ? " · TomTom" : " · sin clave de TomTom (se usa Valhalla)") + ".";
 }
 $("#cTipo").onchange = e => { estado.camion.tipo = e.target.value; guardarAjustes(); };
+$("#cTam").onchange = e => { estado.camion.tam = e.target.value; guardarAjustes(); if (viaje && !anim) pintarCamion3D(0); };
 $("#cCab").oninput = e => { estado.camion.cab = e.target.value; guardarAjustes(); };
 $("#cLona").oninput = e => { estado.camion.lona = e.target.value; guardarAjustes(); };
 $("#duracion").onchange = guardarAjustes; $("#camara").onchange = guardarAjustes;
