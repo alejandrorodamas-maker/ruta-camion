@@ -134,7 +134,7 @@ input.color{height:46px;padding:4px}
     <div class="tit">Camión</div>
     <label class="campo">Tipo
       <select id="cTipo">
-        <option value="caja">Tráiler de caja (blanca, como el nuestro)</option>
+        <option value="caja">Como el nuestro (lona roja, techo gris, faldones blancos)</option>
         <option value="trailer">Tráiler de lona (16,5 m)</option>
         <option value="mega">Megatráiler (gran volumen, ruedas bajas)</option>
         <option value="duo">Dúo tráiler (31,7 m, dos remolques)</option>
@@ -224,8 +224,8 @@ function perfil(){
 }
 
 /* ---------- ajustes propios del vídeo ---------- */
-const CLAVE_VIDEO = "rc-video.v2";   // 02/12: v2 para que entren los nuevos valores (cabina roja, caja blanca)
-const CAMION_DEF = {tipo: "caja", cab: "#c8102e", lona: "#eef1f5", tam: "80"};
+const CLAVE_VIDEO = "rc-video.v3";   // 02/12: v3 = camión como el de José (Volvo rojo, lona roja, techo gris, faldones blancos)
+const CAMION_DEF = {tipo: "caja", cab: "#c8102e", lona: "#b3123a", tam: "80"};
 function leerAjustes(){ try { return {...CAMION_DEF, ...(JSON.parse(localStorage.getItem(CLAVE_VIDEO)) || {})}; } catch { return {...CAMION_DEF}; } }
 function guardarAjustes(){
   try { localStorage.setItem(CLAVE_VIDEO, JSON.stringify({...estado.camion, dur: $("#duracion").value, camara: $("#camara").value, ruta: estado.ruta})); } catch {}
@@ -298,17 +298,15 @@ function tono(hex, f){ // f < 1 oscurece, f > 1 aclara
 const caja = (s0, s1, x0, x1, z0, z1, c) => [s0, s1, x0, x1, z0, z1, c];
 const par = (s0, s1, xi, xo, z0, z1, c) => [caja(s0, s1, -xo, -xi, z0, z1, c), caja(s0, s1, xi, xo, z0, z1, c)];
 const NEGRO = "#0b0b0b", CHASIS = "#1f2937";
-function remolqueCaja(o, color, cab){ // 02/12: caja cerrada blanca (tipo frigorífico), como el camión de José
+function remolqueCaja(o, lona, cab){ // 02/12: como el de José: lona roja, techo gris claro, faldones blancos, 3 ejes
   const T0 = o - 1.3, T1 = T0 + 13.6, base = 1.2;
   return {A: o, B: T1 - 2.8, cajas: [
-    caja(T0, T1, -1.28, 1.28, base, 4.0, color),                         // caja
-    caja(T0 + 0.1, T1 - 0.1, -1.29, 1.29, base + 0.02, base + 0.22, cab), // franja de color abajo
-    caja(T0 + 0.1, T1 - 0.1, -1.29, 1.29, 3.82, 3.96, tono(color, .86)),  // remate de arriba
-    caja(T0 - 0.42, T0, -0.95, 0.95, 2.35, 3.75, "#9ca3af"),             // equipo de frío delante
-    caja(T0 - 0.44, T0 - 0.4, -0.8, 0.8, 2.5, 3.6, "#4b5563"),           // rejilla
-    caja(T1 - 0.02, T1 + 0.04, -1.25, 1.25, base + 0.05, 3.95, tono(color, .8)), // puertas traseras
-    caja(T1 + 0.04, T1 + 0.07, -0.03, 0.03, base + 0.1, 3.9, "#475569"),  // junta de las puertas
-    ...par(T0 + 3.2, T1 - 4.7, 1.12, 1.27, 0.5, base, "#374151"),         // faldones laterales
+    caja(T0, T1, -1.27, 1.27, base, 3.86, lona),                         // lona
+    caja(T0, T1, -1.29, 1.29, 3.86, 4.0, "#dfe3e8"),                     // techo gris claro
+    caja(T0 + 0.05, T1 - 0.05, -1.29, 1.29, base, base + 0.13, "#c7ccd3"), // perfil de aluminio de abajo
+    caja(T1 - 0.02, T1 + 0.04, -1.25, 1.25, base + 0.05, 3.9, tono(lona, .75)), // puertas traseras
+    caja(T1 + 0.04, T1 + 0.07, -0.03, 0.03, base + 0.1, 3.85, "#3f3f46"),  // junta de las puertas
+    ...par(T0 + 3.0, T1 - 4.6, 1.08, 1.26, 0.42, base, "#f5f7fa"),        // faldones blancos
     caja(T0 + 1.5, T1 - 0.3, -0.55, 0.55, 0.7, base, CHASIS),            // chasis
     ...par(T1 - 4.4, T1 - 1.3, 0.95, 1.28, 0, 1.05, NEGRO),              // 3 ejes
     caja(T1 - 0.3, T1 - 0.1, -1.2, 1.2, 0.4, 0.58, "#9ca3af"),           // barra trasera
@@ -336,6 +334,8 @@ function modeloCamion(cfg){
     caja(0.1, 0.25, -1.2, 1.2, 0.4, 0.95, "#d1d5db"),                     // parachoques
     caja(0.2, 2.45, -1.25, 1.25, 0.9, 3.3, cab),                          // cabina
     caja(0.06, 0.22, -1.1, 1.1, 2.0, 3.15, "#0f172a"),                    // parabrisas
+    caja(0.04, 0.24, -1.24, 1.24, 1.78, 2.0, "#111111"),                  // franja negra bajo el parabrisas (Volvo FH)
+    caja(0.04, 0.3, -1.18, 1.18, 3.12, 3.3, "#111111"),                   // visera
     caja(0.06, 0.22, -1.0, -0.55, 1.05, 1.35, "#f8fafc"), caja(0.06, 0.22, 0.55, 1.0, 1.05, 1.35, "#f8fafc"),  // faros
     caja(0.35, 2.4, -1.2, 1.2, 3.3, 3.85, tono(cab, 1.12)),               // techo alto
     caja(0.4, 1.3, -1.1, 1.1, 3.85, 4.0, tono(cab, .8)),                  // deflector
