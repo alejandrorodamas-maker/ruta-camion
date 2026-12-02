@@ -144,6 +144,9 @@ input.color{height:46px;padding:4px}
       <label class="campo">Cabina<input id="cCab" type="color" class="color"></label>
       <label class="campo">Caja / lona<input id="cLona" type="color" class="color"></label>
     </div>
+    <label class="campo" style="margin-top:8px">Rótulo en la lona, en blanco (opcional; se guarda solo en este móvil)
+      <input id="cRotulo" maxlength="20" placeholder="Por ejemplo: el nombre de la empresa" autocomplete="off">
+    </label>
     <label class="campo" style="margin-top:8px">Tamaño en el vídeo
       <select id="cTam">
         <option value="80">Normal</option>
@@ -225,7 +228,7 @@ function perfil(){
 
 /* ---------- ajustes propios del vídeo ---------- */
 const CLAVE_VIDEO = "rc-video.v3";   // 02/12: v3 = camión como el de José (Volvo rojo, lona roja, techo gris, faldones blancos)
-const CAMION_DEF = {tipo: "caja", cab: "#c8102e", lona: "#b3123a", tam: "80"};
+const CAMION_DEF = {tipo: "caja", cab: "#c8102e", lona: "#b3123a", tam: "80", rotulo: ""};
 function leerAjustes(){ try { return {...CAMION_DEF, ...(JSON.parse(localStorage.getItem(CLAVE_VIDEO)) || {})}; } catch { return {...CAMION_DEF}; } }
 function guardarAjustes(){
   try { localStorage.setItem(CLAVE_VIDEO, JSON.stringify({...estado.camion, dur: $("#duracion").value, camara: $("#camara").value, ruta: estado.ruta})); } catch {}
@@ -298,6 +301,48 @@ function tono(hex, f){ // f < 1 oscurece, f > 1 aclara
 const caja = (s0, s1, x0, x1, z0, z1, c) => [s0, s1, x0, x1, z0, z1, c];
 const par = (s0, s1, xi, xo, z0, z1, c) => [caja(s0, s1, -xo, -xi, z0, z1, c), caja(s0, s1, xi, xo, z0, z1, c)];
 const NEGRO = "#0b0b0b", CHASIS = "#1f2937";
+/* Rótulo en los costados (02/12): el texto se dibuja en un lienzo oculto, se pasa a una rejilla de cuadritos y cada
+   tramo vertical de cuadritos es una pieza fina pegada a la lona. El texto lo escribe cada uno en su móvil y no va a GitHub. */
+const cacheRotulo = {};
+function rejillaRotulo(texto){
+  if (cacheRotulo[texto]) return cacheRotulo[texto];
+  const cv = document.createElement("canvas"), g = cv.getContext("2d"), fpx = 64, fuente = `900 ${fpx}px "Arial Black", Arial, Helvetica, sans-serif`;
+  g.font = fuente; cv.width = Math.ceil(g.measureText(texto).width) + 8; cv.height = Math.ceil(fpx * 1.4);
+  g.font = fuente; g.fillStyle = "#000"; g.textBaseline = "middle"; g.fillText(texto, 4, cv.height / 2);
+  const W = cv.width, H = cv.height, px = g.getImageData(0, 0, W, H).data, tinta = (x, y) => px[(y * W + x) * 4 + 3] > 110;
+  let x0 = W, x1 = -1, y0 = H, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (tinta(x, y)){ x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (x1 < 0) return (cacheRotulo[texto] = null);
+  const filas = 13, celda = (y1 - y0 + 1) / filas, cols = Math.max(1, Math.round((x1 - x0 + 1) / celda)), on = [];
+  for (let c = 0; c < cols; c++){ on.push([]); for (let r = 0; r < filas; r++){
+    const cx0 = Math.floor(x0 + c * celda), cy0 = Math.floor(y0 + r * celda); let n = 0, t = 0;
+    for (let y = cy0; y < cy0 + celda && y <= y1; y++) for (let x = cx0; x < cx0 + celda && x <= x1; x++){ t++; if (tinta(x, y)) n++; }
+    on[c].push(t && n / t >= 0.42);
+  } }
+  return (cacheRotulo[texto] = {filas, cols, on});
+}
+function piezasRotulo(texto, T0, T1, base, techo){
+  texto = String(texto || "").trim().slice(0, 20); if (!texto) return [];
+  const R = rejillaRotulo(texto); if (!R) return [];
+  let alto = Math.min(1.7, (techo - base) * 0.6), paso = alto / R.filas;
+  const largoMax = (T1 - T0) - 1.6;
+  if (R.cols * paso > largoMax){ paso = largoMax / R.cols; alto = paso * R.filas; }
+  const largo = R.cols * paso, sMed = (T0 + T1) / 2, zArr = (base + techo) / 2 + alto / 2, out = [];
+  for (let c = 0; c < R.cols; c++){
+    let r = 0;
+    while (r < R.filas){
+      if (!R.on[c][r]){ r++; continue; }
+      let r2 = r; while (r2 + 1 < R.filas && R.on[c][r2 + 1]) r2++;
+      const z1 = zArr - r * paso, z0 = zArr - (r2 + 1) * paso;
+      const sIzq = sMed - largo / 2 + c * paso;              // lado izquierdo: se lee de la cabina hacia atrás
+      const sDer = sMed + largo / 2 - (c + 1) * paso;        // lado derecho: se lee de atrás hacia la cabina
+      out.push(caja(sIzq, sIzq + paso * 1.02, -1.315, -1.272, z0, z1, "#ffffff"));
+      out.push(caja(sDer, sDer + paso * 1.02, 1.272, 1.315, z0, z1, "#ffffff"));
+      r = r2 + 1;
+    }
+  }
+  return out;
+}
 function remolqueCaja(o, lona, cab){ // 02/12: como el de José: lona roja, techo gris claro, faldones blancos, 3 ejes
   const T0 = o - 1.3, T1 = T0 + 13.6, base = 1.2;
   return {A: o, B: T1 - 2.8, cajas: [
@@ -345,6 +390,8 @@ function modeloCamion(cfg){
     caja(3.9, 5.1, -0.85, 0.85, 1.0, 1.12, "#111"),                       // quinta rueda
   ]};
   const cuerpos = [tractora, tipo === "caja" ? remolqueCaja(4.3, lona, cab) : remolque(4.3, lona, tipo === "mega")];
+  const T0 = 4.3 - 1.3, alto = tipo === "mega" ? 0.85 : 1.2;
+  cuerpos[1].cajas.push(...piezasRotulo(cfg.rotulo, T0, T0 + 13.6, alto, tipo === "caja" ? 3.86 : 4.0));
   if (tipo === "duo"){
     cuerpos.push({A: 16.8, B: 18.9, cajas: [                              // dolly
       caja(16.5, 17.6, -0.12, 0.12, 0.5, 0.7, "#374151"),
@@ -353,6 +400,7 @@ function modeloCamion(cfg){
       caja(18.3, 19.4, -0.8, 0.8, 0.95, 1.08, "#111"),
     ]});
     cuerpos.push(remolque(19.0, lona, false));
+    cuerpos[3].cajas.push(...piezasRotulo(cfg.rotulo, 17.7, 17.7 + 13.6, 1.2, 4.0));
   }
   return {cuerpos, largo: tipo === "duo" ? 31.4 : 16.6};
 }
@@ -862,12 +910,14 @@ function mensaje(t, mal){ const m = $("#msg"); m.textContent = t; m.classList.to
 
 function pintarCamionForm(){
   $("#cTam").value = estado.camion.tam || "80";
+  $("#cRotulo").value = estado.camion.rotulo || "";
   $("#cTipo").value = estado.camion.tipo; $("#cCab").value = estado.camion.cab; $("#cLona").value = estado.camion.lona;
   const p = perfil();
   $("#perfilInfo").textContent = "La ruta usa las medidas de tu camión en Ruta Camión: «" + p.name + "» · " + p.height + " m alto · " +
     p.length + " m largo · " + p.weight + " t" + (RC.key ? " · TomTom" : " · sin clave de TomTom (se usa Valhalla)") + ".";
 }
 $("#cTipo").onchange = e => { estado.camion.tipo = e.target.value; guardarAjustes(); };
+$("#cRotulo").oninput = e => { estado.camion.rotulo = e.target.value; guardarAjustes(); };
 $("#cTam").onchange = e => { estado.camion.tam = e.target.value; guardarAjustes(); if (viaje && !anim) pintarCamion3D(0); };
 $("#cCab").oninput = e => { estado.camion.cab = e.target.value; guardarAjustes(); };
 $("#cLona").oninput = e => { estado.camion.lona = e.target.value; guardarAjustes(); };
