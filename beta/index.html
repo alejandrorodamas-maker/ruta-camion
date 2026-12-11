@@ -162,6 +162,8 @@ body.simmode #bpausa,body.simmode #nfav{display:none}
 .sig.or{border-color:#f97316}
 .sig.x{width:26px;height:26px;border-width:4px;font-size:9px;opacity:.85}
 .sig svg{width:18px;height:18px}
+.rad{min-width:28px;height:28px;padding:0 3px;border-radius:7px;background:#1e3a8a;border:2px solid #fff;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:800 12px system-ui;color:#fff;box-shadow:0 1px 5px #0009;cursor:pointer}
+.rad.s{background:#7c2d12}
 button.sec.on{background:#b45309;color:#fff}
 .maplibregl-popup-content{color:#111;font-size:14px;padding:10px 12px;border-radius:12px}
 .maplibregl-popup-content button{margin:6px 6px 0 0;padding:6px 10px;font-size:13px}
@@ -284,6 +286,7 @@ button.sec.on{background:#b45309;color:#fff}
     <div id="navstats">
       <div id="spdbox"><b id="nvkmh">–</b><small>km/h</small></div>
       <div class="lim" id="nvlim"></div>
+      <div class="stat" id="radstat" style="display:none"><b id="nvavg">–</b><small>📷 media tramo</small></div>
       <div class="stat"><b id="nveta">–</b><small id="nvetal">llegada</small></div>
       <div class="stat"><b id="nvrem">–</b><small>restan</small></div>
       <div class="stat"><b id="nvdrv">0:00</b><small id="nvday">conducido</small></div>
@@ -332,6 +335,7 @@ button.sec.on{background:#b45309;color:#fff}
   <div class="inl"><input type="checkbox" id="d15"><label for="d15">Ya hice los primeros 15 min de una pausa partida (me faltan 30)</label></div>
   <h4>Opciones</h4>
   <div class="inl"><input type="checkbox" id="tolls"><label for="tolls">Evitar autopistas de peaje</label></div>
+  <div class="inl"><input type="checkbox" id="radar"><label for="radar">Avisar de radares y cámaras</label></div>
   <div class="inl"><input type="checkbox" id="mute"><label for="mute">Voz silenciada</label></div>
   <label>Radio y música mientras habla la voz</label>
   <select id="vmix"><option value="transient">Bajarlas un momento (recomendado)</option><option value="ambient">Mezclar sin bajarlas</option><option value="auto">Lo que haga el teléfono (suele cortarlas)</option></select>
@@ -343,7 +347,7 @@ button.sec.on{background:#b45309;color:#fff}
   <div class="row"><button class="go" id="save">Guardar</button></div>
   <h4>Uso de la clave hoy (este teléfono)</h4>
   <div id="usage"></div>
-  <div class="note">El código de túnel ADR sale en la carta de porte; la carga ADR se activa en cada viaje con el botón ☢️ de la ruta. Las señales de gálibo y de prohibido camiones salen de OpenStreetMap (<span id="sigdate">mapa de España</span>): pueden faltar o estar desactualizadas. Los avisos de pausa son orientativos: manda siempre tu tacógrafo y la señalización. Comprueba alturas, pesos y restricciones con las señales de la carretera.<br><span id="vertxt"></span></div>
+  <div class="note">El código de túnel ADR sale en la carta de porte; la carga ADR se activa en cada viaje con el botón ☢️ de la ruta. Las señales de gálibo y de prohibido camiones salen de OpenStreetMap (<span id="sigdate">mapa de España</span>): pueden faltar o estar desactualizadas. Los radares y cámaras salen de OpenStreetMap y de la lista oficial de la DGT (<span id="raddate">fijos y de tramo</span>): no están los móviles y puede faltar alguno nuevo. Los avisos de pausa son orientativos: manda siempre tu tacógrafo y la señalización. Comprueba alturas, pesos y restricciones con las señales de la carretera.<br><span id="vertxt"></span></div>
 </div>
 
 <div class="sheet" id="favs">
@@ -396,7 +400,7 @@ button.sec.on{background:#b45309;color:#fff}
 
 <script>
 "use strict";
-const VER="3.11";
+const VER="3.12";
 const BETA=location.pathname.indexOf("/beta/")>=0;
 const TT="https://api.tomtom.com";
 const $=id=>document.getElementById(id);
@@ -411,7 +415,7 @@ if(!S){
   S=JSON.parse(JSON.stringify(o));
   S.drvCont=(S.driven||0)*MIN;delete S.driven;
 }
-S=Object.assign({drvCont:0,drvDay:0,drvAt:0,split15:false,split15At:0,mute:false,eco:false,traf:false,maxspd:90,style:"auto",favs:[],tolls:false,vvol:1,vmix:"transient"},S);
+S=Object.assign({drvCont:0,drvDay:0,drvAt:0,split15:false,split15At:0,mute:false,eco:false,traf:false,maxspd:90,style:"auto",favs:[],tolls:false,vvol:1,vmix:"transient",radar:true},S);
 if(S.adrOn===undefined)S.adrOn=!!((S.profiles[S.active]||S.profiles[0]||{}).adr);   // antes el ADR del perfil iba siempre
 const save=()=>LS.set("v3",S);
 const prof=()=>S.profiles[S.active]||S.profiles[0];
@@ -547,7 +551,7 @@ function renderProfSel(){$("psel").innerHTML=S.profiles.map((p,i)=>`<option valu
 function loadProf(){const p=prof();$("pname").value=p.name;for(const k of["height","width","length","weight","axle"])$(k).value=p[k];$("adr").value=p.adr||"";$("adrload").value=p.adrload||"otherHazmatGeneral"}
 function keyInfo(){const k=S.key||"";$("keyinfo").innerHTML=k?`Clave guardada: <b>••••${esc(k.slice(-4))}</b>. Cada teléfono usa la suya; no se sube a GitHub ni a ningún sitio, solo viaja a TomTom.`:"Sin clave: pega la tuya de developer.tomtom.com"}
 function fillCfg(){$("key").value=S.key;keyInfo();renderProfSel();loadProf();$("maxspd").value=S.maxspd;$("dcont").value=Math.round(S.drvCont/MIN);$("dday").value=Math.round(S.drvDay/MIN);$("d15").checked=!!S.split15;
-  $("tolls").checked=!!S.tolls;$("mute").checked=!!S.mute;$("eco").checked=!!S.eco;$("vvol").value=S.vvol;$("vmix").value=S.vmix;renderUso()}
+  $("tolls").checked=!!S.tolls;$("mute").checked=!!S.mute;$("eco").checked=!!S.eco;$("radar").checked=S.radar!==false;$("vvol").value=S.vvol;$("vmix").value=S.vmix;renderUso()}
 $("fcfg").onclick=()=>{fillCfg();openSheet("cfg")};
 $("psel").onchange=()=>{S.active=+$("psel").value;save();loadProf()};
 $("pnew").onclick=()=>{const n=prompt("Nombre del nuevo perfil (por ejemplo: Con remolque)");if(!n)return;S.profiles.push({...prof(),name:n.slice(0,30)});S.active=S.profiles.length-1;save();renderProfSel();loadProf()};
@@ -562,7 +566,7 @@ $("save").onclick=()=>{
   if(dc!==Math.round(S.drvCont/MIN)*MIN||dd!==Math.round(S.drvDay/MIN)*MIN){S.drvCont=dc;S.drvDay=Math.max(dd,dc);S.drvAt=Date.now();drvSpoken.clear()}
   const s15=$("d15").checked;if(s15!==!!S.split15){S.split15=s15;S.split15At=-1}
   if(sum){computePauses();if(!navOn)renderCard()}
-  S.tolls=$("tolls").checked;S.mute=$("mute").checked;S.eco=$("eco").checked;S.vvol=+$("vvol").value||1;S.vmix=$("vmix").value;setAudioMix();
+  S.tolls=$("tolls").checked;S.mute=$("mute").checked;S.eco=$("eco").checked;const radWas=S.radar!==false;S.radar=$("radar").checked;if(radWas!==S.radar){radKey="";radarsSoon()}S.vvol=+$("vvol").value||1;S.vmix=$("vmix").value;setAudioMix();
   save();renderProfSel();closeSheets();setMuteBtn();toast("Guardado");
   if(S.key!==oldKey){refreshTraf();if(S.traf)addTraf()}
   if(dest&&shape.length)calc(null,{quiet:navOn});
@@ -711,7 +715,7 @@ function parseRoute(rt){
 function useRoute(R){
   ({shape,cum,legEnds,ins,insD,spd,lanesS,trafS,sum}=R);
   navIdx=0;offCount=0;remT=sum.travelTimeInSeconds;
-  setRouteSource();computePauses();renderCard();signsSoon();
+  setRouteSource();computePauses();renderCard();signsSoon();radarsSoon();
 }
 function apiErr(r,js){return r.status===403||r.status===429?"La clave de TomTom no responde: ¿límite diario agotado?":"No hay ruta: "+((js&&js.error&&js.error.description)||(js&&js.detailedError&&js.detailedError.message)||"revisa la clave y las medidas")}
 
@@ -832,7 +836,7 @@ function renderCard(){
   if(pauseT.length)w+=`<div class="warn">🟣 ${S.split15?"Te faltan los 30 min de la pausa partida:":"Pausa de 45 min (o 15 + 30)"} ${pauseT.map(t=>t<=0?"ya":"dentro de "+fmtT(t)).join(", ")} (cuenta los ${Math.round(S.drvCont/MIN)} min que llevas).</div>`;
   if(S.drvCont>=270*MIN)w+=`<div class="warn">⚠ Con lo que llevas conducido, ya toca parar.</div>`;
   if(S.adrOn){const p=prof();w+=`<div class="warn">☢️ Ruta para mercancía peligrosa: ${esc(ADRNAME[p.adrload||"otherHazmatGeneral"])}${p.adr?" · túnel "+esc(p.adr):" · sin código de túnel (ponlo en Ajustes)"}</div>`}
-  w+=sigWarn();
+  w+=sigWarn()+radWarn();
   $("warns").innerHTML=w;
   setAdrBtn();
   $("trafs").innerHTML=trafS.slice(0,6).map(t=>`<div class="tr">${TICON[t.cat]||"⚠️"} <b>${TNAME[t.cat]||"Incidencia"}</b> en el km ${Math.round(cum[t.s]/1000)}${t.delay>60?` · +${fmtT(t.delay)}`:""}</div>`).join("")+(trafS.length>6?`<div class="sub">y ${trafS.length-6} más</div>`:"");
@@ -847,7 +851,7 @@ function renderCard(){
 }
 function clearRoute(){
   shape=[];cum=[];ins=[];insD=[];sum=null;dest=null;stops=[];origin=null;legEnds=[];spd=[];lanesS=[];trafS=[];alts=[];altSel=0;
-  pauseMk.forEach(m=>m.remove());pauseMk=[];pauseT=[];clearOffer();clearStopMk();clearSigns();
+  pauseMk.forEach(m=>m.remove());pauseMk=[];pauseT=[];clearOffer();clearStopMk();clearSigns();clearRadars();
   setRouteSource();refreshMarkers();$("card").style.display="none";
   document.documentElement.style.setProperty("--cardh","0px");
 }
@@ -1221,6 +1225,72 @@ function sigWarn(){
   return w;
 }
 
+/* ---------- Radares y cámaras (OpenStreetMap + lista oficial de la DGT, archivo propio radares/radares.json) ---------- */
+// Fijos, tramos (velocidad media) y cámaras de semáforo. Los móviles no están. No se manda la ruta a nadie.
+const RADURL=(BETA?"../":"./")+"radares/radares.json";
+let radAll=null,rads=[],radMk=[],radErr=false,radKey="",radTimer=null,radIn=null;
+function clearRadars(){radMk.forEach(m=>m.remove());radMk=[];rads=[];radKey="";radErr=false;radIn=null;const b=$("radstat");if(b)b.style.display="none"}
+function radarsSoon(){clearTimeout(radTimer);radTimer=setTimeout(loadRadars,navOn?600:1600)}
+async function loadRadars(){
+  if(!shape.length)return;
+  if(S.radar===false){clearRadars();if(sum&&!navOn)renderCard();return}
+  const key=shape.length+":"+Math.round(cum[cum.length-1])+":"+shape[0].join();
+  if(key===radKey)return;
+  try{if(!radAll){const r=await fetch(RADURL);if(!r.ok)throw 0;radAll=await r.json();
+    const rd=$("raddate");if(rd)rd.textContent="mapa del "+radAll.mapa.split("-").reverse().join("/")+" y DGT del "+String(radAll.dgt).split("-").reverse().join("/")}}
+  catch(e){radErr=true;if(sum&&!navOn)renderCard();return}
+  radErr=false;radKey=key;
+  let x0=180,x1=-180,y0=90,y1=-90;for(const a of shape){if(a[0]<x0)x0=a[0];if(a[0]>x1)x1=a[0];if(a[1]<y0)y0=a[1];if(a[1]>y1)y1=a[1]}
+  const near=routeGrid(),out=[],m=0.01;
+  const hdg=pos=>{const i=Math.max(0,Math.min(shape.length-2,nearest2(pos)-1));return bearing(shape[i],shape[i+1])};
+  for(const e of radAll.r){const[k,lo,la,v,dir,lo2,la2,via,src]=e;
+    if(lo<x0-m||lo>x1+m||la<y0-m||la>y1+m)continue;
+    const r=near([lo,la]);if(r.d>(src==="d"?25:18))continue;            // en la ruta (no en la calzada de al lado)
+    if(dir!=null){const dd=Math.abs((hdg(r.pos)-dir+540)%360-180);if(dd>60)continue}   // vigila el otro sentido
+    let end=null;
+    if(k==="t"){const r2=near([lo2,la2]);if(r2.d>(src==="d"?30:25)||r2.pos<r.pos+300)continue;end=r2.pos}
+    const mx=S.maxspd||90,lv=v&&v<mx?v:null;   // límite que importa al camión (si el del radar es mayor, manda el del camión)
+    out.push({k,v:k==="t"?Math.min(v||mx,mx):lv,via:via||"",pos:r.pos,end,ll:[lo,la]})}
+  out.sort((a,b)=>a.pos-b.pos);
+  const tr=out.filter(r=>r.k==="t");
+  for(let i=out.length-1;i>=0;i--){const r=out[i];if(r.k==="f"&&tr.some(t=>Math.abs(r.pos-t.pos)<600||Math.abs(r.pos-t.end)<600))out.splice(i,1)}
+  rads=out.filter((s,i)=>!out.slice(Math.max(0,i-6),i).some(q=>q.k===s.k&&s.pos-q.pos<120));
+  drawRadars();if(sum&&!navOn)renderCard();
+}
+function radName(r){return r.k==="t"?"Tramo de radar"+(r.v?" (media "+r.v+")":""):r.k==="s"?"Cámara de semáforo":"Radar"+(r.v?" de "+r.v:"")}
+function drawRadars(){
+  radMk.forEach(m=>m.remove());radMk=[];
+  for(const r of rads){const el=document.createElement("div");el.className="rad"+(r.k==="s"?" s":"");el.textContent=r.k==="t"?"📷↔":r.k==="s"?"🚦":"📷";
+    const info=`${radName(r)}${r.via?" · "+r.via:""} · km ${Math.round(r.pos/1000)}${r.k==="t"?` a ${Math.round(r.end/1000)}`:""}`;
+    radMk.push(new maplibregl.Marker({element:el}).setLngLat(r.ll).setPopup(new maplibregl.Popup({offset:16}).setText(info)).addTo(map))}
+}
+function radWarn(){
+  if(S.radar===false)return"";
+  if(radErr)return`<div class="sub">Radares: no se han podido cargar ahora.</div>`;
+  if(!rads.length)return"";
+  const t=rads.filter(r=>r.k==="t").length,s=rads.filter(r=>r.k==="s").length,f=rads.length-t-s;
+  return`<div class="sub">📷 En la ruta: ${[f&&f+" radar"+(f>1?"es":""),t&&t+" tramo"+(t>1?"s":"")+" de radar",s&&s+" cámara"+(s>1?"s":"")+" de semáforo"].filter(Boolean).join(", ")}.</div>`;
+}
+// Durante la navegación: aviso antes de cada radar y media en los tramos
+function radarTick(pos,now){
+  const fast=(kmhNow||0)>70,far=fast?1000:400;
+  if(radIn&&(pos>=radIn.end||pos<radIn.p0-200)){
+    const km=(radIn.end-radIn.p0)/1000,h=(now-radIn.t0)/3600000,avg=h>0?Math.round(Math.min(km,(pos-radIn.p0)/1000)/h):null;
+    if(pos>=radIn.end)speak("Fin del tramo de radar"+(!sim&&avg&&avg<200?`, media ${avg}`:""));
+    radIn=null;$("radstat").style.display="none"}
+  for(const r of rads){const d=r.pos-pos;
+    if(r.k==="t"&&!radIn&&d<=0&&pos<r.end-50&&!spoken.has("radin"+r.pos)){spoken.add("radin"+r.pos);radIn={...r,p0:pos,t0:now}}
+    if(d<-30)continue;if(d>far)break;
+    const sk="rad"+r.pos;if(spoken.has(sk))continue;spoken.add(sk);
+    const en=d>60?" en "+fmtD(d):"";
+    speak(r.k==="t"?`Tramo de radar${en}${r.v?`, velocidad media ${r.v}`:""}`:r.k==="s"?`Cámara de semáforo${en}`:`Radar${en}${r.v?`, límite ${r.v}`:""}`);
+    toast(`${r.k==="s"?"🚦":"📷"} ${radName(r)}${en}`,6000)}
+  if(radIn){const h=(now-radIn.t0)/3600000,km=(pos-radIn.p0)/1000;
+    if(h>0.005&&km>0.3&&!sim){const avg=Math.round(km/h),b=$("radstat");b.style.display="";$("nvavg").textContent=avg;
+      b.style.color=radIn.v&&avg>radIn.v?"var(--red)":"";
+      if(!sim&&radIn.v&&avg>radIn.v+3&&!spoken.has("radv"+radIn.pos+Math.floor(km))){spoken.add("radv"+radIn.pos+Math.floor(km));speak(`Cuidado, la media del tramo va en ${avg}`)}}}
+}
+
 /* ---------- Voz ---------- */
 let voice=null;
 function pickVoice(){try{const v=speechSynthesis.getVoices().filter(x=>/^es[-_]ES/i.test(x.lang));voice=v.find(x=>/enhanced|mejorad|premium/i.test(x.name))||v[0]||null}catch(e){}}
@@ -1497,6 +1567,9 @@ function onPos(p){
   // Señales por delante (gálibo bajo, prohibido camiones)
   if(nr.d<=thr)for(const sg of sigs){if(!sg.on)continue;const d=sg.pos-pos;if(d<-30)continue;if(d>((kmh||0)>70?1500:600))break;
     const sk="sig"+sg.k+sg.ll[0].toFixed(4)+","+sg.ll[1].toFixed(4);if(!spoken.has(sk)){spoken.add(sk);speak(`${sg.say}, ${d>50?"en "+fmtD(d):"ya"}`);toast(`${sg.red?"🚧":"🟠"} ${sg.name}${d>50?" en "+fmtD(d):""}`,7000)}}
+
+  // Radares y cámaras
+  if(nr.d<=thr&&S.radar!==false&&rads.length)radarTick(pos,now);
 
   // Velocidad y límite (el de la vía, sin pasar del máximo del camión)
   const onRoute=nr.d<=thr,lr=onRoute?limAt(bi):null,lim=lr?Math.min(lr,S.maxspd||90):null;
