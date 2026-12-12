@@ -40,7 +40,7 @@ button:active{filter:brightness(1.15)}
 #sug div small{color:var(--mut)}
 #sug div:last-child{border:0}
 
-#fabs{position:fixed;z-index:5;right:8px;top:calc(122px + var(--sat));display:flex;flex-direction:column;gap:8px}
+#fabs{position:fixed;z-index:5;right:8px;top:calc(122px + var(--sat));display:flex;flex-direction:column;flex-wrap:wrap-reverse;gap:8px;max-height:calc(100vh - 140px - var(--sat))}
 .fab{width:46px;height:46px;border-radius:50%;background:#0f172af0;padding:0;font-size:20px;box-shadow:0 3px 12px #0006;position:relative}
 .fab.on{background:var(--blue)}
 
@@ -72,6 +72,10 @@ a.lnk{color:#93c5fd;text-decoration:underline;cursor:pointer}
 
 .sheet{position:fixed;z-index:20;left:8px;right:8px;bottom:calc(8px + var(--sab));max-width:560px;margin:0 auto;background:var(--panel);border-radius:18px;padding:14px;box-shadow:0 -4px 30px #000a;max-height:82vh;overflow:auto;display:none}
 .sheet.open{display:block}
+.cald{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid #ffffff14;font-size:14px}
+.cald b{min-width:68px}.cald .adr{color:#fbbf24}.cald.hoy{background:#2563eb22;border-radius:8px}
+#callist details{font-size:13px;margin:2px 0 4px 76px}#callist summary{cursor:pointer;color:#93c5fd}
+#callist h4{margin:14px 0 4px}
 .sheet h3{margin:0 0 10px;font-size:18px;display:flex;justify-content:space-between;align-items:center}
 .sheet h3 button{padding:4px 12px;background:var(--panel2)}
 .sheet h4{margin:18px 0 0;font-size:14px;color:#93c5fd}
@@ -177,7 +181,7 @@ button.sec.on{background:#b45309;color:#fff}
 @media (orientation:landscape) and (max-height:540px){
   :root{--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
   #top{left:calc(8px + var(--sal));right:auto;width:min(420px,50vw);margin:0}
-  #fabs{top:calc(8px + var(--sat));right:calc(8px + var(--sar));gap:5px}
+  #fabs{top:calc(8px + var(--sat));right:calc(8px + var(--sar));gap:5px;max-height:calc(100vh - 16px - var(--sat))}
   .fab{width:40px;height:40px;font-size:17px}
   #card{left:calc(8px + var(--sal));right:auto;width:min(440px,52vw);margin:0;max-height:calc(100vh - 118px)}
   .sheet{left:calc(8px + var(--sal));right:auto;width:min(480px,60vw);margin:0;max-height:calc(100vh - 16px)}
@@ -228,6 +232,7 @@ button.sec.on{background:#b45309;color:#fff}
   <button class="fab" id="fstyle" title="Estilo de mapa">🗺️</button>
   <button class="fab" id="ftraf" title="Tráfico">🚦</button>
   <button class="fab" id="fpoi" title="Gasolineras, parkings…">⛽</button>
+  <button class="fab" id="fcal" title="Calendario de restricciones">📅</button>
   <button class="fab" id="floc" title="Mi ubicación">📍</button>
   <button class="fab" id="fmute" title="Silenciar voz">🔊</button>
   <button class="fab" id="fvideo" title="Vídeo del viaje" onclick="location.href='video.html'">🎬</button>
@@ -347,7 +352,14 @@ button.sec.on{background:#b45309;color:#fff}
   <div class="row"><button class="go" id="save">Guardar</button></div>
   <h4>Uso de la clave hoy (este teléfono)</h4>
   <div id="usage"></div>
-  <div class="note">El código de túnel ADR sale en la carta de porte; la carga ADR se activa en cada viaje con el botón ☢️ de la ruta. Las señales de gálibo y de prohibido camiones salen de OpenStreetMap (<span id="sigdate">mapa de España</span>): pueden faltar o estar desactualizadas. Los radares y cámaras salen de OpenStreetMap y de la lista oficial de la DGT (<span id="raddate">fijos y de tramo</span>): no están los móviles y puede faltar alguno nuevo. Las zonas de bajas emisiones y los cortes, cadenas y nieve son de la DGT (nap.dgt.es; sin Cataluña ni País Vasco en las incidencias); la app no decide si tu camión puede entrar en una ZBE: compruébalo. El calendario de restricciones (camiones de más de 7,5 t y mercancías peligrosas) es el de la resolución anual de la DGT, orientativo: no incluye Cataluña ni País Vasco ni los festivos autonómicos. Los avisos de pausa son orientativos: manda siempre tu tacógrafo y la señalización. Comprueba alturas, pesos y restricciones con las señales de la carretera.<br><span id="vertxt"></span></div>
+  <div class="note">El código de túnel ADR sale en la carta de porte; la carga ADR se activa en cada viaje con el botón ☢️ de la ruta. Las señales de gálibo y de prohibido camiones salen de OpenStreetMap (<span id="sigdate">mapa de España</span>): pueden faltar o estar desactualizadas. Los radares y cámaras salen de OpenStreetMap y de la lista oficial de la DGT (<span id="raddate">fijos y de tramo</span>): no están los móviles y puede faltar alguno nuevo. Las zonas de bajas emisiones y los cortes, cadenas y nieve son de la DGT (nap.dgt.es; sin Cataluña ni País Vasco en las incidencias); la app no decide si tu camión puede entrar en una ZBE: compruébalo. El calendario de restricciones (📅: camiones de más de 7,5 t y mercancías peligrosas) es el de la resolución anual de la DGT con los festivos del BOE, orientativo: no incluye Cataluña ni País Vasco ni fiestas locales. Los avisos de pausa son orientativos: manda siempre tu tacógrafo y la señalización. Comprueba alturas, pesos y restricciones con las señales de la carretera.<br><span id="vertxt"></span></div>
+</div>
+
+<div class="sheet" id="calsheet">
+  <h3>📅 Restricciones <button class="x">Cerrar</button></h3>
+  <div class="row"><label style="flex:1">Tu comunidad (para sus festivos)<select id="calcc"></select></label></div>
+  <div id="callist"></div>
+  <div class="note">Mercancías peligrosas (☢️): domingos y festivos de 8 a 24 h en todas las carreteras; vísperas de festivo nacional en miércoles o jueves de 16 a 24 h; si hay varios festivos seguidos, el primero de 8 a 15 h, los del medio libres, el último de 8 a 24 h, y su víspera (si no es sábado) de 16 a 24 h. Los festivos autonómicos solo cuentan dentro de esa comunidad. Hay materias exentas (Anexo III): mira la carta de porte. Camiones de más de 7,5 t (🚛): tramos concretos con día y hora. Fuente: resolución anual de la DGT y calendario de fiestas laborales del BOE. Sin Cataluña ni País Vasco (tienen su propio calendario) y sin fiestas locales. Orientativo.</div>
 </div>
 
 <div class="sheet" id="favs">
@@ -400,7 +412,7 @@ button.sec.on{background:#b45309;color:#fff}
 
 <script>
 "use strict";
-const VER="3.14";
+const VER="3.15";
 const BETA=location.pathname.indexOf("/beta/")>=0;
 const TT="https://api.tomtom.com";
 const $=id=>document.getElementById(id);
@@ -1387,11 +1399,53 @@ function calHit(r,t0,t1){// ¿la restricción toca el intervalo [t0,t1] (ms)? de
   for(let t=t0-86400000;t<=t1;t+=86400000){const d=new Date(t);d.setHours(0,0,0,0);if(!calDay(r,d))continue;
     const a=d.getTime()+hm2m(r.h[0])*60000,b=d.getTime()+hm2m(r.h[1])*60000;if(a<=t1&&b>=t0)return d}
   return null}
+// ---- Hoja 📅: mes en curso y el siguiente ----
+const MESES=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+async function renderCalSheet(){const L=$("callist");L.innerHTML='<div class="note">Cargando…</div>';
+  if(!await getCal()){L.innerHTML='<div class="warn">No se ha podido cargar el calendario (¿sin conexión?).</div>';return}
+  const sel=$("calcc");if(!sel.options.length){sel.innerHTML='<option value="">Solo festivos nacionales</option>'+Object.entries(CCN).filter(([c])=>c!=="CT"&&c!=="PV").map(([c,n])=>`<option value="${c}">${n}</option>`).join("");
+    sel.onchange=()=>{S.ccaa=sel.value;save();calKey="";renderCalSheet();if(sum)loadCal()}}
+  sel.value=S.ccaa||"";const cc=S.ccaa||"",hoy=new Date();hoy.setHours(0,0,0,0);let h="";
+  for(let i=0;i<2;i++){const m0=new Date(hoy.getFullYear(),hoy.getMonth()+i,1),y=m0.getFullYear(),dgt=y===calAll.anio,F=calAll.fest&&calAll.fest[String(y)];
+    h+=`<h4>${MESES[m0.getMonth()]} ${y}</h4>`;
+    if(!dgt)h+=`<div class="warn">${y}: provisional. ${F?"Los festivos son los del BOE":"Aún no hay festivos de "+y}, pero la DGT todavía no ha publicado la resolución de ${y} (suele salir en enero): faltan las fechas especiales y los tramos de camiones. La app se pondrá al día cuando salga.</div>`;
+    let n=0;
+    for(let d=new Date(m0);d.getMonth()===m0.getMonth();d=addD(d,1)){if(i===0&&d<hoy)continue;
+      const A=adrDay(d,cc),T=dgt?calAll.r.filter(r=>calDay(r,d)):[],fi=festInfo(d);
+      const otras=fi.F&&!fi.nac?Object.keys(fi.F.cc).filter(c=>c!==cc&&c!=="CT"&&c!=="PV"&&fi.F.cc[c].includes(fi.k)):[];
+      if(!A.length&&!T.length&&!otras.length)continue;n++;
+      h+=`<div class="cald${+d===+hoy?" hoy":""}"><b>${DIAS[d.getDay()].slice(0,3)} ${d.getDate()}</b><span>${A.map(w=>`<span class="adr">☢️ ${hh(w.h0)}–${hh(w.h1)}</span> ${esc(w.txt)}`).join("<br>")||'<span style="opacity:.6">☢️ sin restricción general</span>'}`
+        +(otras.length?`<br><span style="opacity:.75;font-size:12px">Festivo en: ${otras.map(c=>CCN[c]).join(", ")}</span>`:"")+`</span></div>`;
+      if(T.length)h+=`<details><summary>🚛 ${T.length} tramo${T.length>1?"s":""} para camiones de más de 7,5 t</summary>${T.map(r=>`<div><b>${esc(r.v.join("/"))}</b> ${esc(r.t[0])} → ${esc(r.t[1])}, ${esc(r.h[0])}–${esc(r.h[1])}, ${/ambos/i.test(r.s)?"los dos sentidos":"sentido "+esc(r.s)}${r.n?" · "+esc(r.n):""}</div>`).join("")}</details>`}
+    if(!n)h+='<div class="note">Nada este mes.</div>';
+    const V=(calAll.adr.vias||[]).filter(v=>!v.m||v.m.includes(m0.getMonth()+1));
+    if(dgt&&V.length)h+=`<details><summary>☢️ Además, tramos concretos para mercancías peligrosas (${V.length})</summary>${V.map(v=>`<div><b>${esc(v.v)}</b> ${esc(v.t)}${v.h?", "+esc(v.h):""} · ${esc(v.c)}</div>`).join("")}</details>`}
+  L.innerHTML=h}
+$("fcal").onclick=()=>{openSheet("calsheet");renderCalSheet()};
+
+// ---- Mercancías peligrosas (Anexo V): un día → ventanas [{h0,h1,txt}] para la comunidad cc ("" = solo nacionales) ----
+const CCN={AN:"Andalucía",AR:"Aragón",AS:"Asturias",IB:"Illes Balears",CN:"Canarias",CB:"Cantabria",CM:"Castilla-La Mancha",CL:"Castilla y León",CT:"Cataluña",EX:"Extremadura",GA:"Galicia",MD:"Madrid",MC:"Región de Murcia",NC:"Navarra",PV:"País Vasco",RI:"La Rioja",VC:"Comunitat Valenciana",CE:"Ceuta",ML:"Melilla"};
+const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);x.setHours(0,0,0,0);return x};
+function festInfo(d){const k=ymd(d),y=String(d.getFullYear()),F=calAll.fest&&calAll.fest[y];
+  const nac=(+y===calAll.anio?calAll.festivos:(F?F.nac:[])).includes(k);return{k,nac,F}}
+function esFest(d,cc){const{k,nac,F}=festInfo(d);return d.getDay()===0||nac||!!(cc&&F&&F.cc[cc]&&F.cc[cc].includes(k))}
+function adrDay(d,cc){d=addD(d,0);const out=[],dw=d.getDay(),f=esFest(d,cc),prev=esFest(addD(d,-1),cc),next=esFest(addD(d,1),cc);
+  const{k,nac}=festInfo(d),que=dw===0?"domingo":nac?"festivo nacional":"festivo autonómico";
+  if(f){if(!prev&&!next)out.push({h0:8,h1:24,txt:que});
+    else if(!prev)out.push({h0:8,h1:15,txt:que+", primer día de varios festivos seguidos"});
+    else if(!next)out.push({h0:8,h1:24,txt:que+", último día de varios festivos seguidos"});}
+  else if(next&&dw!==6){const n=addD(d,1);
+    if(esFest(addD(d,2),cc))out.push({h0:16,h1:24,txt:"víspera de varios festivos seguidos"});
+    else if((dw===3||dw===4)&&festInfo(n).nac)out.push({h0:16,h1:24,txt:"víspera de festivo nacional"})}
+  if(+d.getFullYear()===calAll.anio)for(const x of calAll.adr.fechas)if(x.d===k&&(!x.cc||x.cc.includes(cc))){out.length=0;out.push({h0:hm2m(x.h[0])/60,h1:hm2m(x.h[1])/60,txt:x.n})}
+  return out}
+const hh=h=>(h===24?"24":String(Math.floor(h)))+":"+String(Math.round(h%1*60)).padStart(2,"0");
+async function getCal(){if(!calAll){try{const r=await fetch(CALURL);if(r.ok)calAll=await r.json()}catch(e){}}return calAll}
 async function loadCal(){
   if(!shape.length||!sum)return;
   const key=shape.length+":"+Math.round(cum[cum.length-1])+":"+shape[0].join()+":"+(S.adrOn?1:0)+":"+Math.floor(Date.now()/900000);
   if(key===calKey)return;
-  try{if(!calAll){const r=await fetch(CALURL);if(!r.ok)return;calAll=await r.json()}}catch(e){return}
+  if(!await getCal())return;
   calKey=key;const now=Date.now(),M=45*60000,base=navOn?(cum[navIdx]||0):0,tb=timeAtDist(base);
   const roads=new Map();for(const m of ins){const q=cum[Math.min(m.pointIndex||0,cum.length-1)];for(const r of m.roadNumbers||[])roads.set(r+"@"+Math.round(q),q)}
   const usa=(v,p0,p1)=>{let any=false;for(const[k,q]of roads){any=true;const rd=k.split("@")[0];if(v.includes(rd)&&q>=p0-15000&&q<=p1)return true}return!any};
@@ -1412,11 +1466,9 @@ async function loadCal(){
   // Mercancías peligrosas: domingos y festivos 8-24, vísperas (miércoles o jueves) de festivo nacional 16-24, y fechas especiales
   adrW=[];
   if(S.adrOn){const tEnd=now+(sum.travelTimeInSeconds-tb)*1000;
-    for(let t=now-86400000;t<=tEnd+86400000;t+=86400000){const d=new Date(t);d.setHours(0,0,0,0);const k=ymd(d),f=calAll.festivos.includes(k),dw=d.getDay(),T=d.getTime();
-      const add=(h0,h1,txt)=>{const a=T+h0*3600000,b=T+h1*3600000;if(a<=tEnd&&b>=now&&!adrW.some(x=>x.a===a))adrW.push({a,b,txt})};
-      if(dw===0||f)add(8,24,`${f?"festivo":"domingo"} ${d.getDate()}: de 8:00 a 24:00`);
-      const m2=new Date(T+86400000);if((dw===3||dw===4)&&calAll.festivos.includes(ymd(m2)))add(16,24,`víspera de festivo (${DIAS[dw]} ${d.getDate()}): de 16:00 a 24:00`);
-      for(const x of calAll.adr.fechas)if(x.d===k)add(hm2m(x.h[0])/60,hm2m(x.h[1])/60,`${x.n}: de ${x.h[0]} a ${x.h[1]}`)}
+    for(let t=now-86400000;t<=tEnd+86400000;t+=86400000){const d=new Date(t);d.setHours(0,0,0,0);const T=d.getTime();
+      for(const w of adrDay(d,S.ccaa||"")){const a=T+w.h0*3600000,b=T+w.h1*3600000;
+        if(a<=tEnd&&b>=now&&!adrW.some(x=>x.a===a))adrW.push({a,b,txt:`${DIAS[d.getDay()]} ${d.getDate()} (${w.txt}): de ${hh(w.h0)} a ${hh(w.h1)}`})}}
     adrW.sort((a,b)=>a.a-b.a)}
   if(sum&&!navOn)renderCard();
   if(navOn&&(cals.length||adrW.length)){const k="cal"+calKey.split(":").slice(0,3).join();if(!spoken.has(k)){spoken.add(k);
@@ -1425,7 +1477,7 @@ async function loadCal(){
 }
 function calWarn(){let w="";
   if(cals.length)w+=`<div class="warn">📅 Restricción para camiones de más de 7,5 t en tu ruta (DGT, a la hora prevista de paso): ${cals.slice(0,4).map(c=>`<b>${esc(c.v.join("/"))}</b> ${esc(c.t[0])} → ${esc(c.t[1])} (pk ${esc(c.k[0])}–${esc(c.k[1])}), ${DIAS[c.dia.getDay()]} ${c.dia.getDate()} de ${esc(c.h[0])} a ${esc(c.h[1])}, ${/ambos/i.test(c.s)?"en los dos sentidos":"sentido "+esc(c.s)}${c.n?" · "+esc(c.n):""}`).join("; ")}. Hay excepciones (perecederos, ir a la base…): compruébalo.</div>`;
-  if(adrW.length)w+=`<div class="warn">☢️ Mercancías peligrosas: restricción en todas las carreteras ${adrW.slice(0,3).map(a=>esc(a.txt)).join("; ")}. También festivos autonómicos de las comunidades por las que pases. ${esc(calAll.adr.exentas)}</div>`;
+  if(adrW.length)w+=`<div class="warn">☢️ Mercancías peligrosas: restricción en todas las carreteras ${adrW.slice(0,3).map(a=>esc(a.txt)).join("; ")}. ${S.ccaa?"Con los festivos de "+esc(CCN[S.ccaa])+"; mira también los de otras comunidades por las que pases.":"Solo festivos nacionales: elige tu comunidad en 📅 para sumar los suyos."} ${esc(calAll.adr.exentas)}</div>`;
   return w}
 
 /* ---------- Voz ---------- */
