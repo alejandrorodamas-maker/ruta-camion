@@ -347,7 +347,7 @@ button.sec.on{background:#b45309;color:#fff}
   <div class="row"><button class="go" id="save">Guardar</button></div>
   <h4>Uso de la clave hoy (este teléfono)</h4>
   <div id="usage"></div>
-  <div class="note">El código de túnel ADR sale en la carta de porte; la carga ADR se activa en cada viaje con el botón ☢️ de la ruta. Las señales de gálibo y de prohibido camiones salen de OpenStreetMap (<span id="sigdate">mapa de España</span>): pueden faltar o estar desactualizadas. Los radares y cámaras salen de OpenStreetMap y de la lista oficial de la DGT (<span id="raddate">fijos y de tramo</span>): no están los móviles y puede faltar alguno nuevo. Las zonas de bajas emisiones y los cortes, cadenas y nieve son de la DGT (nap.dgt.es; sin Cataluña ni País Vasco en las incidencias); la app no decide si tu camión puede entrar en una ZBE: compruébalo. Los avisos de pausa son orientativos: manda siempre tu tacógrafo y la señalización. Comprueba alturas, pesos y restricciones con las señales de la carretera.<br><span id="vertxt"></span></div>
+  <div class="note">El código de túnel ADR sale en la carta de porte; la carga ADR se activa en cada viaje con el botón ☢️ de la ruta. Las señales de gálibo y de prohibido camiones salen de OpenStreetMap (<span id="sigdate">mapa de España</span>): pueden faltar o estar desactualizadas. Los radares y cámaras salen de OpenStreetMap y de la lista oficial de la DGT (<span id="raddate">fijos y de tramo</span>): no están los móviles y puede faltar alguno nuevo. Las zonas de bajas emisiones y los cortes, cadenas y nieve son de la DGT (nap.dgt.es; sin Cataluña ni País Vasco en las incidencias); la app no decide si tu camión puede entrar en una ZBE: compruébalo. El calendario de restricciones (camiones de más de 7,5 t y mercancías peligrosas) es el de la resolución anual de la DGT, orientativo: no incluye Cataluña ni País Vasco ni los festivos autonómicos. Los avisos de pausa son orientativos: manda siempre tu tacógrafo y la señalización. Comprueba alturas, pesos y restricciones con las señales de la carretera.<br><span id="vertxt"></span></div>
 </div>
 
 <div class="sheet" id="favs">
@@ -400,7 +400,7 @@ button.sec.on{background:#b45309;color:#fff}
 
 <script>
 "use strict";
-const VER="3.13";
+const VER="3.14";
 const BETA=location.pathname.indexOf("/beta/")>=0;
 const TT="https://api.tomtom.com";
 const $=id=>document.getElementById(id);
@@ -724,7 +724,7 @@ function parseRoute(rt){
 function useRoute(R){
   ({shape,cum,legEnds,ins,insD,spd,lanesS,trafS,sum}=R);
   navIdx=0;offCount=0;remT=sum.travelTimeInSeconds;
-  setRouteSource();computePauses();renderCard();signsSoon();radarsSoon();extraSoon();
+  setRouteSource();computePauses();renderCard();signsSoon();radarsSoon();extraSoon();setTimeout(loadCal,900);
 }
 function apiErr(r,js){return r.status===403||r.status===429?"La clave de TomTom no responde: ¿límite diario agotado?":"No hay ruta: "+((js&&js.error&&js.error.description)||(js&&js.detailedError&&js.detailedError.message)||"revisa la clave y las medidas")}
 
@@ -845,7 +845,7 @@ function renderCard(){
   if(pauseT.length)w+=`<div class="warn">🟣 ${S.split15?"Te faltan los 30 min de la pausa partida:":"Pausa de 45 min (o 15 + 30)"} ${pauseT.map(t=>t<=0?"ya":"dentro de "+fmtT(t)).join(", ")} (cuenta los ${Math.round(S.drvCont/MIN)} min que llevas).</div>`;
   if(S.drvCont>=270*MIN)w+=`<div class="warn">⚠ Con lo que llevas conducido, ya toca parar.</div>`;
   if(S.adrOn){const p=prof();w+=`<div class="warn">☢️ Ruta para mercancía peligrosa: ${esc(ADRNAME[p.adrload||"otherHazmatGeneral"])}${p.adr?" · túnel "+esc(p.adr):" · sin código de túnel (ponlo en Ajustes)"}</div>`}
-  w+=sigWarn()+extraWarn()+radWarn();
+  w+=sigWarn()+calWarn()+extraWarn()+radWarn();
   $("warns").innerHTML=w;
   setAdrBtn();
   $("trafs").innerHTML=trafS.slice(0,6).map(t=>`<div class="tr">${TICON[t.cat]||"⚠️"} <b>${TNAME[t.cat]||"Incidencia"}</b> en el km ${Math.round(cum[t.s]/1000)}${t.delay>60?` · +${fmtT(t.delay)}`:""}</div>`).join("")+(trafS.length>6?`<div class="sub">y ${trafS.length-6} más</div>`:"");
@@ -860,7 +860,7 @@ function renderCard(){
 }
 function clearRoute(){
   shape=[];cum=[];ins=[];insD=[];sum=null;dest=null;stops=[];origin=null;legEnds=[];spd=[];lanesS=[];trafS=[];alts=[];altSel=0;
-  pauseMk.forEach(m=>m.remove());pauseMk=[];pauseT=[];clearOffer();clearStopMk();clearSigns();clearRadars();clearExtra();
+  pauseMk.forEach(m=>m.remove());pauseMk=[];pauseT=[];clearOffer();clearStopMk();clearSigns();clearRadars();clearExtra();cals=[];adrW=[];calKey="";
   setRouteSource();refreshMarkers();$("card").style.display="none";
   document.documentElement.style.setProperty("--cardh","0px");
 }
@@ -1372,6 +1372,62 @@ function extraTick(pos,now){const fast=(kmhNow||0)>70,msgs=[];   // varios aviso
   if(msgs.length)speak(msgs.sort((a,b)=>a[0]-b[0]).map(m=>m[1]).join(". "));
 }
 
+/* ---------- Calendario de restricciones de la DGT (camiones de más de 7,5 t y mercancías peligrosas) ---------- */
+// restricciones/restricciones.json: lo prepara Claude Code con la resolución anual de la DGT (Anexo II y V). Orientativo:
+// los tramos van de pueblo a pueblo y la hora de paso es la prevista (sin contar pausas, con 45 min de margen).
+const CALURL=(BETA?"../":"./")+"restricciones/restricciones.json";
+let calAll=null,cals=[],adrW=[],calKey="";
+const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const hm2m=h=>{const[a,b]=h.split(":");return +a*60+(+b)};
+const DIAS=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
+function calDay(r,d){const k=ymd(d);if(r.d)return r.d.includes(k);
+  const g=r.g,md=k.slice(5),fest=calAll.festivos.includes(k);
+  if(!g.r.some(x=>md>=x[0]&&md<=x[1]))return false;return g.dow.includes(d.getDay())||(g.f&&fest)}
+function calHit(r,t0,t1){// ¿la restricción toca el intervalo [t0,t1] (ms)? devuelve el día afectado
+  for(let t=t0-86400000;t<=t1;t+=86400000){const d=new Date(t);d.setHours(0,0,0,0);if(!calDay(r,d))continue;
+    const a=d.getTime()+hm2m(r.h[0])*60000,b=d.getTime()+hm2m(r.h[1])*60000;if(a<=t1&&b>=t0)return d}
+  return null}
+async function loadCal(){
+  if(!shape.length||!sum)return;
+  const key=shape.length+":"+Math.round(cum[cum.length-1])+":"+shape[0].join()+":"+(S.adrOn?1:0)+":"+Math.floor(Date.now()/900000);
+  if(key===calKey)return;
+  try{if(!calAll){const r=await fetch(CALURL);if(!r.ok)return;calAll=await r.json()}}catch(e){return}
+  calKey=key;const now=Date.now(),M=45*60000,base=navOn?(cum[navIdx]||0):0,tb=timeAtDist(base);
+  const roads=new Map();for(const m of ins){const q=cum[Math.min(m.pointIndex||0,cum.length-1)];for(const r of m.roadNumbers||[])roads.set(r+"@"+Math.round(q),q)}
+  const usa=(v,p0,p1)=>{let any=false;for(const[k,q]of roads){any=true;const rd=k.split("@")[0];if(v.includes(rd)&&q>=p0-15000&&q<=p1)return true}return!any};
+  // Punto de la ruta más cercano a cada pueblo (pueden quedar a varios km de la autovía: búsqueda amplia, con la ruta muestreada)
+  const step=Math.max(1,Math.floor(shape.length/3000)),near=p=>{const k=Math.cos(p[1]*Math.PI/180)*111320;let bd=Infinity,bi=0;
+    for(let i=0;i<shape.length;i+=step){const dx=(shape[i][0]-p[0])*k,dy=(shape[i][1]-p[1])*110540,d=dx*dx+dy*dy;if(d<bd){bd=d;bi=i}}return{d:Math.sqrt(bd),pos:cum[bi]}};
+  let x0=180,x1=-180,y0=90,y1=-90;for(const a of shape){if(a[0]<x0)x0=a[0];if(a[0]>x1)x1=a[0];if(a[1]<y0)y0=a[1];if(a[1]>y1)y1=a[1]}
+  const fuera=p=>p[0]<x0-.1||p[0]>x1+.1||p[1]<y0-.1||p[1]>y1+.1;
+  cals=[];
+  for(const r of calAll.r){if(fuera(r.a)||fuera(r.b))continue;const A=near(r.a),B=near(r.b);if(A.d>6000||B.d>6000)continue;
+    const p0=Math.min(A.pos,B.pos),p1=Math.max(A.pos,B.pos);if(p1-p0<2000||p1<base)continue;
+    if(!/ambos/i.test(r.s)&&A.pos>B.pos)continue;               // sentido contrario al de la restricción
+    if(!usa(r.v,p0,p1))continue;
+    const t0=now+(timeAtDist(Math.max(p0,base))-tb)*1000,t1=now+(timeAtDist(p1)-tb)*1000;
+    const d=calHit(r,t0-M,t1+M);if(!d)continue;
+    if(!cals.some(c=>c.v[0]===r.v[0]&&c.h[0]===r.h[0]&&Math.abs(c.pos-p0)<20000))cals.push({...r,pos:p0,end:p1,dia:d})}
+  cals.sort((a,b)=>a.pos-b.pos);
+  // Mercancías peligrosas: domingos y festivos 8-24, vísperas (miércoles o jueves) de festivo nacional 16-24, y fechas especiales
+  adrW=[];
+  if(S.adrOn){const tEnd=now+(sum.travelTimeInSeconds-tb)*1000;
+    for(let t=now-86400000;t<=tEnd+86400000;t+=86400000){const d=new Date(t);d.setHours(0,0,0,0);const k=ymd(d),f=calAll.festivos.includes(k),dw=d.getDay(),T=d.getTime();
+      const add=(h0,h1,txt)=>{const a=T+h0*3600000,b=T+h1*3600000;if(a<=tEnd&&b>=now&&!adrW.some(x=>x.a===a))adrW.push({a,b,txt})};
+      if(dw===0||f)add(8,24,`${f?"festivo":"domingo"} ${d.getDate()}: de 8:00 a 24:00`);
+      const m2=new Date(T+86400000);if((dw===3||dw===4)&&calAll.festivos.includes(ymd(m2)))add(16,24,`víspera de festivo (${DIAS[dw]} ${d.getDate()}): de 16:00 a 24:00`);
+      for(const x of calAll.adr.fechas)if(x.d===k)add(hm2m(x.h[0])/60,hm2m(x.h[1])/60,`${x.n}: de ${x.h[0]} a ${x.h[1]}`)}
+    adrW.sort((a,b)=>a.a-b.a)}
+  if(sum&&!navOn)renderCard();
+  if(navOn&&(cals.length||adrW.length)){const k="cal"+calKey.split(":").slice(0,3).join();if(!spoken.has(k)){spoken.add(k);
+    const c=cals[0];speak(c?`Atención: en tu ruta hay una restricción para camiones en la ${c.v[0]}, el ${DIAS[c.dia.getDay()]} de ${c.h[0].replace(":00","")} a ${c.h[1].replace(":00","")}, entre ${c.t[0].replace(/\(.*?\)/g,"")} y ${c.t[1].replace(/\(.*?\)/g,"")}`
+      :`Atención: con mercancías peligrosas hay restricción ${adrW[0].txt}`)}}
+}
+function calWarn(){let w="";
+  if(cals.length)w+=`<div class="warn">📅 Restricción para camiones de más de 7,5 t en tu ruta (DGT, a la hora prevista de paso): ${cals.slice(0,4).map(c=>`<b>${esc(c.v.join("/"))}</b> ${esc(c.t[0])} → ${esc(c.t[1])} (pk ${esc(c.k[0])}–${esc(c.k[1])}), ${DIAS[c.dia.getDay()]} ${c.dia.getDate()} de ${esc(c.h[0])} a ${esc(c.h[1])}, ${/ambos/i.test(c.s)?"en los dos sentidos":"sentido "+esc(c.s)}${c.n?" · "+esc(c.n):""}`).join("; ")}. Hay excepciones (perecederos, ir a la base…): compruébalo.</div>`;
+  if(adrW.length)w+=`<div class="warn">☢️ Mercancías peligrosas: restricción en todas las carreteras ${adrW.slice(0,3).map(a=>esc(a.txt)).join("; ")}. También festivos autonómicos de las comunidades por las que pases. ${esc(calAll.adr.exentas)}</div>`;
+  return w}
+
 /* ---------- Voz ---------- */
 let voice=null;
 function pickVoice(){try{const v=speechSynthesis.getVoices().filter(x=>/^es[-_]ES/i.test(x.lang));voice=v.find(x=>/enhanced|mejorad|premium/i.test(x.name))||v[0]||null}catch(e){}}
@@ -1708,6 +1764,7 @@ setInterval(()=>{
     if(offerR&&now>offerUntil)clearOffer();
     if(S.traf&&now-trafStamp>5*MIN*1000)refreshTraf();
     if(navOn&&shape.length&&now-dgtAt>10*MIN*1000){dgtAt=now;loadExtra(true)}
+    if(shape.length&&sum)loadCal();
   }
   if(S.style==="auto"){const n=styleName();if(n!==curStyle)setStyleNow(n)}
 },5000);
