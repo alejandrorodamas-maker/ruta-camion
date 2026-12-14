@@ -350,6 +350,11 @@ button.sec.on{background:#b45309;color:#fff}
   <div class="note" style="margin-top:4px">En el iPhone la barra de volumen no hace nada: pulsa «Probar la voz» y, mientras habla, sube o baja con los botones del lateral del móvil. Se queda guardado para la próxima vez.</div>
   <div class="inl"><input type="checkbox" id="eco"><label for="eco">Ahorro de batería (mapa plano, sin animaciones)</label></div>
   <div class="row"><button class="go" id="save">Guardar</button></div>
+  <h4>💾 Copia de seguridad</h4>
+  <div class="note">Guarda en un archivo los favoritos, los perfiles del camión y la clave. Si borras la app de la pantalla de inicio (o cambias de móvil), el iPhone borra todo: con «Recuperar» vuelve. Haz una copia cada vez que añadas favoritos.</div>
+  <div class="row"><button class="sec" id="bkexp">💾 Guardar copia</button><button class="sec" id="bkimp">📂 Recuperar copia</button></div>
+  <input type="file" id="bkfile" accept=".json,application/json,text/plain" style="display:none">
+  <div class="note" id="bkinfo"></div>
   <h4>Uso de la clave hoy (este teléfono)</h4>
   <div id="usage"></div>
   <div class="note">El código de túnel ADR sale en la carta de porte; la carga ADR se activa en cada viaje con el botón ☢️ de la ruta. Las señales de gálibo y de prohibido camiones salen de OpenStreetMap (<span id="sigdate">mapa de España</span>): pueden faltar o estar desactualizadas. Los radares y cámaras salen de OpenStreetMap y de la lista oficial de la DGT (<span id="raddate">fijos y de tramo</span>): no están los móviles y puede faltar alguno nuevo. Las zonas de bajas emisiones y los cortes, cadenas y nieve son de la DGT (nap.dgt.es; sin Cataluña ni País Vasco en las incidencias); la app no decide si tu camión puede entrar en una ZBE: compruébalo. El calendario de restricciones (📅: camiones de más de 7,5 t y mercancías peligrosas) es el de la resolución anual de la DGT con los festivos del BOE, orientativo: no incluye Cataluña ni País Vasco ni fiestas locales. Los avisos de pausa son orientativos: manda siempre tu tacógrafo y la señalización. Comprueba alturas, pesos y restricciones con las señales de la carretera.<br><span id="vertxt"></span></div>
@@ -412,7 +417,7 @@ button.sec.on{background:#b45309;color:#fff}
 
 <script>
 "use strict";
-const VER="3.16";
+const VER="3.17";
 const BETA=location.pathname.indexOf("/beta/")>=0;
 const TT="https://api.tomtom.com";
 const $=id=>document.getElementById(id);
@@ -562,7 +567,7 @@ function arrowSVG(man,sz,col,exitN){
 }
 
 /* ---------- Sheets ---------- */
-function openSheet(id){closeSheets();$(id).classList.add("open")}
+function openSheet(id){closeSheets();$(id).classList.add("open");if(id==="cfg")bkInfo()}
 function closeSheets(){document.querySelectorAll(".sheet").forEach(s=>s.classList.remove("open"))}
 document.querySelectorAll(".sheet .x").forEach(b=>b.onclick=closeSheets);
 
@@ -903,6 +908,30 @@ function clearRoute(){
 $("cx").onclick=clearRoute;
 
 /* ---------- Favoritos ---------- */
+/* ---------- Copia de seguridad (3.17): favoritos, perfiles, clave y opciones en un archivo ---------- */
+const BK_CAMPOS=["key","profiles","active","favs","maxspd","tolls","radar","mute","vvol","vmix","eco","style","traf","adrOn","calcc"];
+function bkInfo(){const t=LS.get("bkAt",0);$("bkinfo").textContent=(S.favs.length+" favoritos · "+S.profiles.length+" perfiles · ")+(t?"última copia: "+new Date(t).toLocaleDateString("es-ES"):"aún no has guardado ninguna copia")}
+$("bkexp").onclick=async()=>{
+  const o={app:"ruta-camion",ver:VER,fecha:new Date().toISOString()};for(const k of BK_CAMPOS)if(S[k]!==undefined)o[k]=S[k];
+  const txt=JSON.stringify(o,null,1),nom="ruta-camion-copia-"+new Date().toISOString().slice(0,10)+".json";
+  const f=new File([txt],nom,{type:"application/json"});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:"Copia Ruta Camión"})}
+    else{const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=nom;document.body.appendChild(a);a.click();a.remove()}
+    LS.set("bkAt",Date.now());bkInfo();toast("💾 Copia hecha: guárdala en Archivos o mándatela por WhatsApp")}
+  catch(e){if(e&&e.name!=="AbortError")toast("No se pudo hacer la copia: "+e.message)}};
+$("bkimp").onclick=()=>$("bkfile").click();
+$("bkfile").onchange=async()=>{
+  const fi=$("bkfile").files[0];$("bkfile").value="";if(!fi)return;
+  let o;try{o=JSON.parse(await fi.text())}catch(e){toast("Ese archivo no es una copia de Ruta Camión");return}
+  if(!o||o.app!=="ruta-camion"){toast("Ese archivo no es una copia de Ruta Camión");return}
+  // Los favoritos se suman (sin repetir los que ya están); lo demás se recupera de la copia
+  const ya=new Set(S.favs.map(f=>f.name+"|"+(+f.lat).toFixed(5)+"|"+(+f.lon).toFixed(5)));let n=0;
+  for(const f of o.favs||[]){const k=f.name+"|"+(+f.lat).toFixed(5)+"|"+(+f.lon).toFixed(5);if(!ya.has(k)&&isFinite(f.lat)&&isFinite(f.lon)){S.favs.push(f);ya.add(k);n++}}
+  if(Array.isArray(o.profiles)&&o.profiles.length){S.profiles=o.profiles;S.active=Math.min(o.active||0,o.profiles.length-1)}
+  for(const k of BK_CAMPOS)if(!["favs","profiles","active"].includes(k)&&o[k]!==undefined&&!(k==="key"&&!o[k]))S[k]=o[k];
+  save();toast(`📂 Recuperado: ${n} favoritos nuevos y ${S.profiles.length} perfiles. Se recarga la app…`);setTimeout(()=>location.reload(),1800)};
+// Aviso suave: con favoritos y sin copia en 30 días, recordarlo una vez por sesión
+setTimeout(()=>{if(S.favs.length>=2&&Date.now()-LS.get("bkAt",0)>30*86400e3)toast("💾 Tienes "+S.favs.length+" favoritos sin copia: ⚙️ Ajustes → Guardar copia")},6000);
 function renderFavs(){
   const el=$("favlist");el.innerHTML="";
   if(!S.favs.length){el.textContent="Aún no tienes favoritos. Usa «Guardar mi ubicación», «Guardar destino», el ⭐ al navegar o mantén pulsado el mapa.";return}
